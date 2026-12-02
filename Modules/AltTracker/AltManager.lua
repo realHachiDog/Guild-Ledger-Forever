@@ -33,6 +33,7 @@ local function EnsureAltsDB()
     gdb.alts = gdb.alts or {}
     gdb.alts.altToMain = gdb.alts.altToMain or {}
     gdb.alts.updatedAt = gdb.alts.updatedAt or {}
+    gdb.alts.meta = gdb.alts.meta or {}
     return gdb
 end
 
@@ -44,6 +45,27 @@ local function FindCanonicalKey(tbl, targetName)
     for k in pairs(tbl) do
         if GLF:IsSamePlayer(k, stripped) then
             return k
+        end
+    end
+    return nil
+end
+
+-- Case-insensitive lookup in GLF.db.accountCharacters (and optional guild sub-table)
+local function FindAccountCharInfo(altName, guildKey)
+    if not (GLF.db and GLF.db.accountCharacters and altName and altName ~= "") then return nil end
+    local acct = GLF.db.accountCharacters
+    local direct = acct[altName]
+    if type(direct) == "table" and direct.name then return direct end
+    local canonKey = FindCanonicalKey(acct, altName)
+    if canonKey and type(acct[canonKey]) == "table" and acct[canonKey].name then
+        return acct[canonKey]
+    end
+    if guildKey and type(acct[guildKey]) == "table" then
+        local gDirect = acct[guildKey][altName]
+        if type(gDirect) == "table" then return gDirect end
+        local gCanon = FindCanonicalKey(acct[guildKey], altName)
+        if gCanon and type(acct[guildKey][gCanon]) == "table" then
+            return acct[guildKey][gCanon]
         end
     end
     return nil
@@ -717,11 +739,33 @@ end
 -- Broadcasts a single alt -> main mapping (or "" to unlink) over GUILD addon channel
 function AltManager:BroadcastSingleMapping(altName, mainName, updatedAt)
     if not IsInGuild() or not GLF.SyncEngine then return end
-    local payload = GLF.SyncEngine:EncodeMap({
+    local map = {
         a = altName,
         m = mainName or "",
         u = updatedAt or GetServerTime(),
-    })
+    }
+    -- Attach optional cross-faction / external alt metadata (faction, class, level) if known locally
+    local guildKey = GLF.GetGuildKey and GLF:GetGuildKey()
+    local acctInfo = FindAccountCharInfo(altName, guildKey)
+    local gdb = EnsureAltsDB()
+    local metaKey = FindCanonicalKey(gdb.alts.meta, altName)
+    local meta = (metaKey and gdb.alts.meta[metaKey]) or nil
+    local fac = (acctInfo and acctInfo.faction) or (meta and meta.f)
+    if not fac and acctInfo and acctInfo.race then
+        if HORDE_RACES[acctInfo.race] then fac = "Horde"
+        elseif ALLIANCE_RACES[acctInfo.race] then fac = "Alliance" end
+    end
+    if fac == "Horde" or fac == "H" then map.f = "H"
+    elseif fac == "Alliance" or fac == "A" then map.f = "A" end
+    local cls = (acctInfo and acctInfo.class) or (meta and meta.c)
+    local lvl = (acctInfo and acctInfo.level) or (meta and meta.l)
+    if cls and cls ~= "" then map.c = cls end
+    if lvl and tonumber(lvl) and tonumber(lvl) > 0 then map.l = tonumber(lvl) end
+    if map.f or map.c or map.l then
+        gdb.alts.meta[altName] = { f = map.f, c = map.c, l = map.l }
+    end
+
+    local payload = GLF.SyncEngine:EncodeMap(map)
     GLF.SyncEngine:QueueMessage("ALT_MAP", payload, "GUILD")
 end
 
@@ -906,6 +950,13 @@ function AltManager:OnSyncAltMap(kv, sender)
         local key = FindCanonicalKey(gdb.alts.altToMain, altName) or altName
         local localTs = gdb.alts.updatedAt[key] or 0
 
+        if kv.f or kv.c or kv.l then
+            gdb.alts.meta[key] = gdb.alts.meta[key] or {}
+            if kv.f == "H" or kv.f == "A" then gdb.alts.meta[key].f = kv.f end
+            if kv.c and kv.c ~= "" then gdb.alts.meta[key].c = kv.c end
+            if kv.l and tonumber(kv.l) and tonumber(kv.l) > 0 then gdb.alts.meta[key].l = tonumber(kv.l) end
+        end
+
         if ts >= localTs then
             local desiredMain = (mainName and mainName ~= "" and not GLF:IsSamePlayer(key, mainName)) and mainName or nil
             local currentMain = gdb.alts.altToMain[key]
@@ -955,7 +1006,7 @@ function AltManager:CheckBNetForCharacter(charName)
                 if prog == "WoW" or prog == "BSAp" or (BNET_CLIENT_WOW and prog == BNET_CLIENT_WOW) then
                     local cName = game.characterName
                     if cName and GLF:IsSamePlayer(cName, cleanTarget) then
-                        return true, game.areaName, game.characterLevel
+                        return true, game.areaName, game.characterLevel, game.factionName
                     end
                 end
             end
@@ -967,7 +1018,7 @@ function AltManager:CheckBNetForCharacter(charName)
                     if prog == "WoW" or (BNET_CLIENT_WOW and prog == BNET_CLIENT_WOW) then
                         local cName = game.characterName
                         if cName and GLF:IsSamePlayer(cName, cleanTarget) then
-                            return true, game.areaName, game.characterLevel
+                            return true, game.areaName, game.characterLevel, game.factionName
                         end
                     end
                 end
@@ -976,9 +1027,9 @@ function AltManager:CheckBNetForCharacter(charName)
             local numToon = (BNGetNumFriendGameAccounts and BNGetNumFriendGameAccounts(i)) or 1
             for t = 1, numToon do
                 if BNGetFriendGameAccountInfo then
-                    local _, toonName, client, _, _, _, _, _, _, zoneName, level = BNGetFriendGameAccountInfo(i, t)
+                    local _, toonName, client, _, _, _, factionName, _, _, zoneName, level = BNGetFriendGameAccountInfo(i, t)
                     if (client == "WoW" or client == BNET_CLIENT_WOW) and toonName and GLF:IsSamePlayer(toonName, cleanTarget) then
-                        return true, zoneName, level
+                        return true, zoneName, level, factionName
                     end
                 elseif BNGetFriendInfo then
                     local _, _, _, toonName, _, isOnline, client, _, _, _, _, _, _, _, _, _, _, _, _, _, _, zoneName, level = BNGetFriendInfo(i)
@@ -1058,30 +1109,50 @@ function AltManager:GetGroupedMainsAndAlts(searchQuery, onlineOnly, onlyWithAlts
             }
         end
 
-        -- Character is not in the guild roster!
-        local acctInfo = nil
-        if GLF.db and GLF.db.accountCharacters then
-            acctInfo = GLF.db.accountCharacters[altName]
-            if not acctInfo and GLF.db.accountCharacters[guildKey] then
-                acctInfo = GLF.db.accountCharacters[guildKey][altName]
-            end
-        end
+        -- Character is not in the guild roster! (Case-insensitive accountCharacters + synced meta lookup)
+        local acctInfo = FindAccountCharInfo(altName, guildKey)
+        local metaKey = gdb.alts and gdb.alts.meta and FindCanonicalKey(gdb.alts.meta, altName)
+        local syncedMeta = (metaKey and gdb.alts.meta[metaKey]) or nil
 
-        -- Filter out characters from different rulesets (WoW: Forever isolated rule sets)
+        -- Filter guild-affiliation display if character is on a different ruleset, but preserve faction/class/level!
+        local sameRuleset = true
         if acctInfo and acctInfo.realm and not GLF:IsSameRuleset(acctInfo.realm, GetRealmName()) then
-            acctInfo = nil
+            sameRuleset = false
         end
 
         local myCurrentGuild = GetGuildInfo("player") or (GLF.GetGuildName and GLF:GetGuildName()) or ""
-        local otherGuild = acctInfo and acctInfo.guildName
+        local otherGuild = sameRuleset and acctInfo and acctInfo.guildName or nil
         local isPending = GLF.db and GLF.db.pendingExternalAlts and (GLF.db.pendingExternalAlts[altName] or GLF.db.pendingExternalAlts[GLF:ShortName(altName)])
 
+        local isOnline = GLF:IsSamePlayer(altName, myCurrentName)
+        local isBNetOnline = false
+        local bnetZone = nil
+        local bnetLevel = nil
+        local bnetFaction = nil
+
+        -- If not locally logged in as this character, check if active on Battle.net
+        if not isOnline then
+            isBNetOnline, bnetZone, bnetLevel, bnetFaction = self:CheckBNetForCharacter(altName)
+            if isBNetOnline then
+                isOnline = true
+            end
+        end
+
         local myFaction = (UnitFactionGroup and UnitFactionGroup("player")) or "Alliance"
-        local altFaction = acctInfo and acctInfo.faction
+        local altFaction = (acctInfo and acctInfo.faction)
+            or (bnetFaction and (bnetFaction == "Horde" or bnetFaction == "Alliance") and bnetFaction)
+            or nil
         if not altFaction and acctInfo and acctInfo.race then
             if HORDE_RACES[acctInfo.race] then
                 altFaction = "Horde"
             elseif ALLIANCE_RACES[acctInfo.race] then
+                altFaction = "Alliance"
+            end
+        end
+        if not altFaction and syncedMeta and syncedMeta.f then
+            if syncedMeta.f == "H" or syncedMeta.f == "Horde" then
+                altFaction = "Horde"
+            elseif syncedMeta.f == "A" or syncedMeta.f == "Alliance" then
                 altFaction = "Alliance"
             end
         end
@@ -1123,23 +1194,10 @@ function AltManager:GetGroupedMainsAndAlts(searchQuery, onlineOnly, onlyWithAlts
             rankDesc = "Unguilded"
         end
 
-        local isOnline = GLF:IsSamePlayer(altName, myCurrentName)
-        local isBNetOnline = false
-        local bnetZone = nil
-        local bnetLevel = nil
-
-        -- If not locally logged in as this character, check if active on Battle.net
-        if not isOnline then
-            isBNetOnline, bnetZone, bnetLevel = self:CheckBNetForCharacter(altName)
-            if isBNetOnline then
-                isOnline = true
-            end
-        end
-
         return {
             name = altName,
-            class = (acctInfo and acctInfo.class) or "WARRIOR",
-            level = bnetLevel or (acctInfo and acctInfo.level) or 1,
+            class = (acctInfo and acctInfo.class) or (syncedMeta and syncedMeta.c) or "WARRIOR",
+            level = bnetLevel or (acctInfo and acctInfo.level) or (syncedMeta and syncedMeta.l) or 1,
             race = (acctInfo and acctInfo.race) or nil,
             faction = altFaction,
             isCrossFaction = isCrossFaction,
