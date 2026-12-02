@@ -1,0 +1,87 @@
+## Interface: 16001
+## Title: |cffE5B842Guild Ledger|r: |cff66CCFFForever|r
+## Notes: Comprehensive Guild Management for WoW: Forever (Treasury & Goals, Guild LFG, 1-60 Guild Achievements & Leveling, Professions & Work Orders).
+## Author: Hachi Dog
+## Version: 1.7.5
+## Category: Guild Ledger
+## Group: GuildLedgerForever
+## SavedVariables: GuildLedgerForeverDB
+## IconTexture: Interface\Icons\INV_Misc_Coin_02
+
+# Localization System [i18n] (Master Dictionaries loaded first)
+Locales\LocaleManager.lua
+Locales\enUS.lua
+Locales\huHU.lua
+Locales\deDE.lua
+
+# Core Architecture & Compatibility Layer
+Core\Init.lua
+
+Core\Config.lua
+Core\Codec.lua
+Core\Database.lua
+Core\PolicyManager.lua
+Core\SyncEngine.lua
+
+# WoW: Forever Static Datasets
+Data\TalentDatabase.lua
+Data\ForeverDungeons.lua
+Data\ForeverBattlegrounds.lua
+Data\ForeverRaids.lua
+Data\ForeverAchievements.lua
+Data\ClassicRecipeReagents.lua
+Data\ClassicRecipeDatabase.lua
+Data\ClassicEnchantSpells.lua
+Data\WorldMapPOIData.lua
+Data\TransportRoutes.lua
+Data\FlightPaths.lua
+Data\FlightTracks.lua
+Data\TravelExtrasData.lua
+
+# Feature Modules
+Modules\Treasury\BankScanner.lua
+Modules\Treasury\DonateManager.lua
+Modules\Treasury\RemoteGuildBank.lua
+Modules\DungeonFinder\LFGManager.lua
+Modules\DungeonFinder\ScheduledRunsManager.lua
+Modules\QuestHelp\QuestHelpManager.lua
+Modules\RaidManager\LockoutScanner.lua
+Modules\RaidManager\RaidCalendar.lua
+Modules\Professions\RecipeScanner.lua
+Modules\Professions\WorkOrders.lua
+Modules\AltTracker\AltManager.lua
+Modules\Achievements\AchievementManager.lua
+Modules\Layering\LayerManager.lua
+Modules\LocationBridge\LocationSyncBridge.lua
+Modules\Analytics\GuildAnalytics.lua
+Modules\Travel\TravelBridge.lua
+Modules\Travel\TransitManager.lua
+Modules\Travel\FlightTracker.lua
+Modules\Travel\NavEngine.lua
+Modules\Travel\MultimodalRouter.lua
+
+# Polestar-Inspired Modern UI Framework
+UI\Theme.lua
+UI\Widgets.lua
+UI\Widgets\FlightTimerBar.lua
+UI\Widgets\TransitTimetableCard.lua
+UI\Widgets\WorldMapTransitButton.lua
+UI\Widgets\WorldMapRoutePainter.lua
+UI\Widgets\NavigationHUD.lua
+UI\MainFrame.lua
+UI\Views\TreasuryView.lua
+UI\Views\DungeonView.lua
+UI\Views\QuestHelpView.lua
+UI\Views\AchievementView.lua
+UI\Views\RaidView.lua
+UI\Views\ProfessionView.lua
+UI\Views\WorkOrderView.lua
+UI\Views\AltTrackerView.lua
+UI\Views\StatisticsView.lua
+UI\Views\SettingsView.lua
+UI\Views\OnboardingWizard.lua
+UI\Views\OfficerInviteTicket.lua
+UI\Views\Inspect\InspectSlots.lua
+UI\Views\Inspect\InspectModel.lua
+UI\Views\Inspect\InspectArmory.lua
+UI\Views\Inspect\InspectModal.lua

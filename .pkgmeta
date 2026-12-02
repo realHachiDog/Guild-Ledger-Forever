@@ -1,0 +1,19 @@
+package-as: GuildLedgerForever
+
+move-folders:
+  GuildLedgerForever/GuildLedger_Nav: GuildLedger_Nav
+  GuildLedgerForever/GuildLedger_Nav_EK: GuildLedger_Nav_EK
+  GuildLedgerForever/GuildLedger_Nav_Kalimdor: GuildLedger_Nav_Kalimdor
+
+ignore:
+  - .git
+  - .github
+  - .gitignore
+  - .pkgmeta
+  - README.md
+  - CHANGELOG.md
+  - TRANSLATING.md
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
