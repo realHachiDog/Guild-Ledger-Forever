@@ -22,6 +22,7 @@ Core\Codec.lua
 Core\Database.lua
 Core\PolicyManager.lua
 Core\SyncEngine.lua
+Core\PublicAPI.lua
 
 # WoW: Forever Static Datasets
 Data\TalentDatabase.lua

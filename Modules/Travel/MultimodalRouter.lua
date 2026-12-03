@@ -594,6 +594,9 @@ function Router:ContinueActiveJourney()
         local dFinal = math.sqrt((pX - activeJourney.destX)^2 + (pY - activeJourney.destY)^2)
         if dFinal <= 25 then
             self:ClearJourney()
+            if C_Map and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() and C_Map.ClearUserWaypoint then
+                pcall(C_Map.ClearUserWaypoint)
+            end
             if GLF.UI and GLF.UI.NavigationHUD and GLF.UI.NavigationHUD.HideHUD then
                 GLF.UI.NavigationHUD:HideHUD(true)
             end
@@ -1370,7 +1373,7 @@ function Router:RouteToDungeon(dungeonKey)
     return true
 end
 
-function Router:RouteToUserWaypoint(silent)
+function Router:RouteToUserWaypoint(silent, customLabel)
     local L = GLF.L or {}
     if not C_Map then
         if not silent then GLF:Print("|cffE5B842[Travel GPS]|r " .. (L["NAV_NO_CMAP"] or "C_Map API is not available on this client.")) end
@@ -1423,7 +1426,9 @@ function Router:RouteToUserWaypoint(silent)
     else
         posX, posY = pos.x or 0, pos.y or 0
     end
-    local destLabel = string.format(L["NAV_PIN_LABEL_FMT"] or "Pin: %s (%.1f, %.1f)", mapName, posX * 100, posY * 100)
+    local destLabel = (customLabel and customLabel ~= "")
+        and customLabel
+        or string.format(L["NAV_PIN_LABEL_FMT"] or "Pin: %s (%.1f, %.1f)", mapName, posX * 100, posY * 100)
 
     -- Ignore duplicate USER_WAYPOINT_UPDATED fires for the exact same pin (e.g. OpenMap ZoneWaypoint re-set)
     if activeJourney and not activeJourney.isDungeon

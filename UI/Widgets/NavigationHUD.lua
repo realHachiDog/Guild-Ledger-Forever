@@ -592,9 +592,49 @@ function NavigationHUD:StartNavigation(navData)
         hudFrame = CreateNavigationHUD()
     end
 
+    -- Lazy-init native GPU Fade-In / Fade-Out AnimationGroups (0-CPU overhead)
+    if not hudFrame.fadeInAnim then
+        local fin = hudFrame:CreateAnimationGroup()
+        local aIn = fin:CreateAnimation("Alpha")
+        aIn:SetFromAlpha(0)
+        aIn:SetToAlpha(1)
+        aIn:SetDuration(0.28)
+        aIn:SetSmoothing("OUT")
+        fin:SetScript("OnFinished", function()
+            if hudFrame then hudFrame:SetAlpha(1) end
+        end)
+        hudFrame.fadeInAnim = fin
+
+        local fout = hudFrame:CreateAnimationGroup()
+        local aOut = fout:CreateAnimation("Alpha")
+        aOut:SetFromAlpha(1)
+        aOut:SetToAlpha(0)
+        aOut:SetDuration(0.35)
+        aOut:SetSmoothing("IN")
+        fout:SetScript("OnFinished", function()
+            if hudFrame and not activeNavData then
+                hudFrame:Hide()
+                hudFrame:SetAlpha(1)
+            end
+        end)
+        hudFrame.fadeOutAnim = fout
+    end
+
+    local wasHiddenOrFading = (not hudFrame:IsShown()) or (hudFrame.fadeOutAnim:IsPlaying()) or (hudFrame:GetAlpha() < 0.95)
+    if hudFrame.fadeOutAnim:IsPlaying() then
+        hudFrame.fadeOutAnim:Stop()
+    end
+
     local L = GLF.L or {}
     hudFrame.labelText:SetText(navData.targetName or (L["TRAVEL_DESTINATION_DEFAULT"] or "Destination"))
     hudFrame:Show()
+    if wasHiddenOrFading then
+        hudFrame:SetAlpha(0)
+        hudFrame.fadeInAnim:Stop()
+        hudFrame.fadeInAnim:Play()
+    else
+        hudFrame:SetAlpha(1)
+    end
     hudFrame.ring:Hide()
     hudFrame.sheet:Show()
     hudFrame.sheet2:Show()
@@ -642,9 +682,19 @@ function NavigationHUD:SetNavmeshPath(points, silent, isDetailed)
     end
 end
 
-function NavigationHUD:HideHUD(keepJourney)
+function NavigationHUD:HideHUD(keepJourney, instant)
+    activeNavData = nil
+    navmeshPoints = nil
+    distLeft = nil
+    currentSegIdx = 1
+    isDetailedPath = false
+
+    if autoDismissTimer then
+        autoDismissTimer:Cancel()
+        autoDismissTimer = nil
+    end
+
     if hudFrame then
-        hudFrame:Hide()
         hudFrame:SetScript("OnUpdate", nil)
         if hudFrame.castBtn then
             if InCombatLockdown and InCombatLockdown() then
@@ -656,16 +706,20 @@ function NavigationHUD:HideHUD(keepJourney)
                 hudFrame.castBtn:Hide()
             end
         end
-    end
-    activeNavData = nil
-    navmeshPoints = nil
-    distLeft = nil
-    currentSegIdx = 1
-    isDetailedPath = false
-
-    if autoDismissTimer then
-        autoDismissTimer:Cancel()
-        autoDismissTimer = nil
+        if hudFrame.fadeInAnim and hudFrame.fadeInAnim:IsPlaying() then
+            hudFrame.fadeInAnim:Stop()
+        end
+        if not instant and hudFrame:IsShown() and hudFrame.fadeOutAnim then
+            if not hudFrame.fadeOutAnim:IsPlaying() then
+                hudFrame.fadeOutAnim:Play()
+            end
+        else
+            if hudFrame.fadeOutAnim and hudFrame.fadeOutAnim:IsPlaying() then
+                hudFrame.fadeOutAnim:Stop()
+            end
+            hudFrame:Hide()
+            hudFrame:SetAlpha(1)
+        end
     end
 
     if GLF.UI and GLF.UI.RoutePainter then
@@ -870,8 +924,15 @@ function NavigationHUD:HookUpdateScript()
             self.etaText:SetText("")
 
             if not autoDismissTimer then
-                autoDismissTimer = C_Timer.NewTimer(5, function()
+                autoDismissTimer = C_Timer.NewTimer(3, function()
                     NavigationHUD:HideHUD()
+                    if GLF.Modules and GLF.Modules.MultimodalRouter and GLF.Modules.MultimodalRouter.ClearJourney then
+                        GLF.Modules.MultimodalRouter:ClearJourney()
+                    end
+                    -- Auto-clear the Blizzard User Waypoint pin after the Arrived! banner finishes
+                    if C_Map and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() and C_Map.ClearUserWaypoint then
+                        pcall(C_Map.ClearUserWaypoint)
+                    end
                 end)
             end
             return

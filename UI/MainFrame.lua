@@ -1467,6 +1467,26 @@ function GLF.UI:Init()
                 and "|cffFFD700[Sunset Preview]|r v2.0.0 Lock Overlay |cff38D975ON|r (futtasd újra: |cff66CCFF/glf testsunset|r a kikapcsoláshoz)"
                 or "|cffFFD700[Sunset Preview]|r v2.0.0 Lock Overlay |cff8892A0OFF|r")
             return
+        elseif cmd == "testapi" then
+            local api = _G.GuildLedgerAPI
+            if not api then
+                GLF:Print("|cffF56565[PublicAPI Test]|r _G.GuildLedgerAPI not loaded!")
+                return
+            end
+            local me = GLF:GetPlayerShortName()
+            local lvl, _, _, _, totalXP, tier = api:GetGuildLevel()
+            local layer = api:GetCurrentLayer()
+            local role = api:GetMemberRole(me)
+            local canCamp = api:HasPermission(me, "CAMP_SET")
+            local alts = api:GetAlts(me)
+            local cbBlocked = not api:RegisterCallback("INTERNAL_SECRET_EVENT", function() end)
+            GLF:Print(string.format(
+                "|cff66CCFF[PublicAPI v%d]|r Addon: v%s | Role: %s | CAMP_SET: %s | Guild Lv.%d (%s, %d XP) | Layer: %d | Alts: %d | Allowlist: %s",
+                api:GetAPIVersion(), tostring(api:GetVersion()), tostring(role),
+                tostring(canCamp), lvl, tostring(tier), totalXP, layer, #alts,
+                cbBlocked and "|cff38D975PASS|r" or "|cffF56565FAIL|r"
+            ))
+            return
         elseif cmd == "talentdebug" or cmd == "debugtalent" then
             GLF:Print("--- Real Engine API Dump (Traits & TreeIDs) ---")
             local _, _, classID = UnitClass("player")
