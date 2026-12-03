@@ -747,6 +747,19 @@ function SettingsView:Create(parent)
     )
     self.chatBadgeToggle = chatBadgeToggle
 
+    -- 3b. Guild Chat Member Hover Tooltip
+    local _, chatTooltipToggle = AddToggleRow(
+        sysCard,
+        L["SETTINGS_CHAT_TOOLTIP_TITLE"] or "Guild Chat Member Tooltip",
+        L["SETTINGS_CHAT_TOOLTIP_SUB"] or "Show level, class, rank, zone, main/alt, and notes when hovering over a guildmate's name in chat.",
+        L["SETTINGS_TOGGLE_CHAT_TOOLTIP"] or "Chat Tooltip",
+        s.chatMemberTooltip ~= false,
+        function(checked)
+            GetS().chatMemberTooltip = checked
+        end
+    )
+    self.chatTooltipToggle = chatTooltipToggle
+
     -- 4. Layer Hop Help
     local _, layerHopToggle = AddToggleRow(
         sysCard,
@@ -1035,6 +1048,7 @@ function SettingsView:Refresh()
     if self.langDropdown then self.langDropdown:SetValue(GLF:GetLocale()) end
     if self.minimapToggle then self.minimapToggle:SetChecked(not s.hideMinimapBtn) end
     if self.chatBadgeToggle then self.chatBadgeToggle:SetChecked(s.chatBadgeEnabled ~= false) end
+    if self.chatTooltipToggle then self.chatTooltipToggle:SetChecked(s.chatMemberTooltip ~= false) end
     if self.layerHopToggle then self.layerHopToggle:SetChecked(s.allowLayerHopHelp ~= false) end
     if self.whisperToggle then self.whisperToggle:SetChecked(s.whisperFallbackEnabled ~= false) end
     if self.legacyToggle then self.legacyToggle:SetChecked(s.dropLegacyPackets ~= false) end

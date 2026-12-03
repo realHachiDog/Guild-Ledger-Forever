@@ -24,7 +24,7 @@ local ALLOWED_PUBLIC_EVENTS = {
 -- 1. Version & Metadata
 -- ============================================================================
 function API:GetVersion()
-    return GLF.version or "1.7.5"
+    return GLF.version or "1.7.6"
 end
 
 function API:GetAPIVersion()

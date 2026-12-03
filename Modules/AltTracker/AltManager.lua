@@ -1642,9 +1642,165 @@ function AltManager:SanitizeAltsDatabase()
     end
 end
 
+-- ============================================================================
+-- Guild Chat Member Hover Tooltip (Zero-Taint, Compatible with Prat/ElvUI)
+-- ============================================================================
+local hookedChatFrames = {}
+local chatTooltipOwnedByGLF = false
+local lastAppendedLink = nil
+local fcfTempHooked = false
+
+local function GetClassColorRGB(classToken)
+    local c = classToken and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classToken]
+    if c then
+        return c.r or 1, c.g or 1, c.b or 1, c.colorStr
+    end
+    return 1, 1, 1, "ffffffff"
+end
+
+local function GetLocalizedClassName(classToken)
+    if not classToken then return "" end
+    if LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[classToken] then
+        return LOCALIZED_CLASS_NAMES_MALE[classToken]
+    end
+    return classToken
+end
+
+local function OnChatHyperlinkEnter(chatFrame, link)
+    if type(link) ~= "string" then return end
+    if GLF.db and GLF.db.settings and GLF.db.settings.chatMemberTooltip == false then return end
+    if not IsInGuild or not IsInGuild() then return end
+
+    -- Strictly match player name hyperlinks (never interfere with item/spell/quest/achievement links)
+    local playerName = string.match(link, "^player:([^:]+)")
+    if not playerName or playerName == "" then return end
+
+    local info = GLF.FindGuildMemberInfo and GLF:FindGuildMemberInfo(playerName)
+    if not info then return end
+
+    local L = GLF.L or {}
+    local r, g, b = GetClassColorRGB(info.class)
+    local shortName = GLF:ShortName(info.name or playerName)
+    local classLabel = GetLocalizedClassName(info.class)
+    local levelNum = tonumber(info.level) or 0
+
+    -- Coexist safely with other chat tooltip addons:
+    -- ONLY append if another addon ALREADY opened GameTooltip specifically for THIS chatFrame!
+    -- If GameTooltip is hidden OR owned by something else (e.g. unit frame / fading corner tooltip),
+    -- take clean ownership at the cursor so lines never stack across hovers.
+    local owner = GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner()
+    local otherChatAddonActive = GameTooltip and GameTooltip:IsShown() and (owner == chatFrame) and (not chatTooltipOwnedByGLF)
+    if otherChatAddonActive then
+        if lastAppendedLink == link then return end
+        lastAppendedLink = link
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("|cffE5B842Guild Ledger|r")
+    else
+        lastAppendedLink = nil
+        chatTooltipOwnedByGLF = true
+        GameTooltip:SetOwner(chatFrame, "ANCHOR_CURSOR")
+        GameTooltip:ClearLines()
+        GameTooltip:AddLine(shortName, r, g, b)
+    end
+
+    if levelNum > 0 then
+        GameTooltip:AddLine(string.format(L["CHAT_TT_LEVEL_CLASS_FMT"] or "Level %d %s", levelNum, classLabel), r, g, b)
+    elseif classLabel ~= "" then
+        GameTooltip:AddLine(classLabel, r, g, b)
+    end
+
+    if info.rankName and info.rankName ~= "" then
+        GameTooltip:AddDoubleLine(L["CHAT_TT_RANK"] or "Rank", info.rankName, 0.72, 0.76, 0.84, 0.90, 0.78, 0.35)
+    end
+
+    -- Main / Alt relationship from Guild Ledger AltTracker
+    local gdb = EnsureAltsDB()
+    if gdb and gdb.alts and gdb.alts.altToMain then
+        local altKey = FindCanonicalKey(gdb.alts.altToMain, info.name or shortName)
+        local mainName = altKey and gdb.alts.altToMain[altKey]
+        if mainName and mainName ~= "" and not GLF:IsSamePlayer(mainName, info.name or shortName) then
+            local mainInfo = GLF:FindGuildMemberInfo(mainName)
+            local mr, mg, mb = GetClassColorRGB(mainInfo and mainInfo.class)
+            GameTooltip:AddDoubleLine(L["CHAT_TT_MAIN"] or "Main", GLF:ShortName(mainName), 0.72, 0.76, 0.84, mr, mg, mb)
+        else
+            local alts = {}
+            for aName, mName in pairs(gdb.alts.altToMain) do
+                if mName and GLF:IsSamePlayer(mName, info.name or shortName) and not GLF:IsSamePlayer(aName, info.name or shortName) then
+                    alts[#alts + 1] = GLF:ShortName(aName)
+                end
+            end
+            if #alts > 0 then
+                table.sort(alts)
+                local displayAlts = {}
+                for i = 1, math.min(3, #alts) do
+                    displayAlts[i] = alts[i]
+                end
+                local altText = table.concat(displayAlts, ", ")
+                if #alts > 3 then
+                    altText = altText .. string.format(" (+%d)", #alts - 3)
+                end
+                GameTooltip:AddDoubleLine(L["CHAT_TT_ALTS"] or "Alts", altText, 0.72, 0.76, 0.84, 0.85, 0.88, 0.94)
+            end
+        end
+    end
+
+    -- Location & Online status
+    if info.online then
+        local zoneText = (info.zone and info.zone ~= "") and info.zone or (L["ONLINE"] or "Online")
+        GameTooltip:AddDoubleLine(L["CHAT_TT_LOCATION"] or "Location", zoneText, 0.72, 0.76, 0.84, 0.22, 0.85, 0.46)
+    else
+        GameTooltip:AddDoubleLine(L["CHAT_TT_STATUS"] or "Status", L["OFFLINE"] or "Offline", 0.72, 0.76, 0.84, 0.55, 0.58, 0.64)
+    end
+
+    -- Public Note & Officer Note (only shown when non-empty / permitted)
+    if info.note and info.note ~= "" then
+        GameTooltip:AddLine(string.format("|cffA0AEC0%s:|r |cffE2E8F0%s|r", L["CHAT_TT_NOTE"] or "Note", info.note), 1, 1, 1, true)
+    end
+    if info.officerNote and info.officerNote ~= "" then
+        GameTooltip:AddLine(string.format("|cff66CCFF%s:|r |cffE2E8F0%s|r", L["CHAT_TT_OFFICER_NOTE"] or "Officer Note", info.officerNote), 1, 1, 1, true)
+    end
+
+    GameTooltip:Show()
+end
+
+local function OnChatHyperlinkLeave()
+    lastAppendedLink = nil
+    if chatTooltipOwnedByGLF then
+        chatTooltipOwnedByGLF = false
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end
+end
+
+local function HookChatFrameForTooltip(cf)
+    if not cf or hookedChatFrames[cf] then return end
+    if type(cf.HookScript) ~= "function" then return end
+    hookedChatFrames[cf] = true
+    cf:HookScript("OnHyperlinkEnter", OnChatHyperlinkEnter)
+    cf:HookScript("OnHyperlinkLeave", OnChatHyperlinkLeave)
+end
+
+function AltManager:HookAllChatFramesForTooltips()
+    local maxWindows = NUM_CHAT_WINDOWS or 10
+    for i = 1, maxWindows do
+        HookChatFrameForTooltip(_G["ChatFrame" .. i])
+    end
+    if not fcfTempHooked and type(FCF_OpenTemporaryWindow) == "function" then
+        fcfTempHooked = true
+        hooksecurefunc("FCF_OpenTemporaryWindow", function()
+            local count = NUM_CHAT_WINDOWS or 10
+            for i = 1, count + 10 do
+                HookChatFrameForTooltip(_G["ChatFrame" .. i])
+            end
+        end)
+    end
+end
+
 function AltManager:Init()
     GLF:RegisterGameEvent("PLAYER_ENTERING_WORLD", function()
         self:SanitizeAltsDatabase()
+        self:HookAllChatFramesForTooltips()
         C_Timer.After(4, function()
             AltManager:RegisterCurrentCharacterAndSync()
         end)

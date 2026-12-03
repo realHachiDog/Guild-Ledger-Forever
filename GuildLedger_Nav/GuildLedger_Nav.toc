@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Guild Ledger Nav
 ## Notes: Autonomous walking pathfinder for Guild Ledger Forever.
-## Version: 1.7.5
+## Version: 1.7.6
 ## Author: Hachi Dog
 ## Category: Guild Ledger
 ## Group: GuildLedgerForever

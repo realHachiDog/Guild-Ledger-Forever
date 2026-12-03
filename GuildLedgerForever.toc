@@ -2,7 +2,7 @@
 ## Title: |cffE5B842Guild Ledger|r: |cff66CCFFForever|r
 ## Notes: Comprehensive Guild Management for WoW: Forever (Treasury & Goals, Guild LFG, 1-60 Guild Achievements & Leveling, Professions & Work Orders).
 ## Author: Hachi Dog
-## Version: 1.7.5
+## Version: 1.7.6
 ## Category: Guild Ledger
 ## Group: GuildLedgerForever
 ## SavedVariables: GuildLedgerForeverDB

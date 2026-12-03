@@ -10,7 +10,7 @@ _G["GLF"] = GLF
 GLF.name = ADDON_NAME
 local tocVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version"))
     or (GetAddOnMetadata and GetAddOnMetadata(ADDON_NAME, "Version"))
-GLF.version = (tocVersion and tocVersion ~= "" and tocVersion) or "1.7.5"
+GLF.version = (tocVersion and tocVersion ~= "" and tocVersion) or "1.7.6"
 GLF.interfaceVersion = select(4, GetBuildInfo()) or 16001
 GLF.isForeverClient = (GLF.interfaceVersion == 16001)
 
@@ -317,7 +317,7 @@ function GLF:GetAddonUserVersion(name)
     local cleanName = self:ShortName(name)
     local myName = self:ShortName(self:GetPlayerShortName())
     if self:IsSamePlayer(cleanName, myName) then
-        return self.version or "1.7.5"
+        return self.version or "1.7.6"
     end
     local cName = self.CanonicalMemberName and self:CanonicalMemberName(cleanName) or cleanName
 

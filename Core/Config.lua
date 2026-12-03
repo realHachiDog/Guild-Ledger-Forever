@@ -108,7 +108,7 @@ function GLF:GetRankPermissions(rankIndex)
 end
 
 -- Public release version currently available on CurseForge (used to prevent dev builds from false-alerting members)
-GLF.PUBLIC_STABLE_VERSION = "1.7.5"
+GLF.PUBLIC_STABLE_VERSION = "1.7.6"
 
 -- Master Developer Whitelist (Enforces server-assigned Character GUID verification)
 -- Master Developers possess full administrative permissions (Guild Master role) regardless of in-game guild rank.
