@@ -382,11 +382,45 @@ function RoutePainter:SetRoute(points, continentID, label)
     end
 end
 
+-- Chaikin corner-cutting subdivision to turn sharp flight-track kinks into silky-smooth arcs
+-- Preserves exact start & end Flight Master endpoints; runs once per route (< 0.1 ms).
+local function SmoothFlightPoints(pts, passes)
+    if not pts or #pts < 3 then return pts end
+    local curr = pts
+    local numPasses = passes or 2
+    for _ = 1, numPasses do
+        if #curr >= 80 then break end
+        local nextPts = {}
+        local n = #curr
+        nextPts[1] = curr[1]
+        for i = 1, n - 1 do
+            local a = curr[i]
+            local b = curr[i + 1]
+            local ax, ay = a.x or a[1], a.y or a[2]
+            local bx, by = b.x or b[1], b.y or b[2]
+            if ax and ay and bx and by then
+                nextPts[#nextPts + 1] = { 0.75 * ax + 0.25 * bx, 0.75 * ay + 0.25 * by }
+                nextPts[#nextPts + 1] = { 0.25 * ax + 0.75 * bx, 0.25 * ay + 0.75 * by }
+            end
+        end
+        nextPts[#nextPts + 1] = curr[n]
+        curr = nextPts
+    end
+    return curr
+end
+
 -- Multi-leg route renderer (Polestar-style: active walk + transit/flight line + destination walk)
 function RoutePainter:SetMultiLegRoute(legs, continentID, label)
     if not legs or #legs == 0 then
         self:ClearRoute()
         return
+    end
+
+    for _, leg in ipairs(legs) do
+        if leg.kind == "flight" and leg.points and #leg.points >= 3 and not leg._smoothed then
+            leg.points = SmoothFlightPoints(leg.points, 2)
+            leg._smoothed = true
+        end
     end
 
     activeLegs = legs
@@ -1049,12 +1083,13 @@ function RoutePainter:RedrawWorldMap()
         end
     end
 
-    -- Scale stroke thickness cleanly with canvas zoom, clamped so zooming out never bloats the line
+    -- True inverse-zoom scaling: keeps route strokes constant in SCREEN PIXELS at every zoom level
+    -- (even deep OpenMap street-level zoom > 6x, without canvas-space floors bloating the line!)
     local canvasScale = (WorldMapFrame.GetCanvasScale and WorldMapFrame:GetCanvasScale()) or 1
     if canvasScale <= 0 then canvasScale = 1 end
-    canvasScale = math.max(0.75, math.min(6.0, canvasScale))
-    local coreThick = math.min(3.6, math.max(1.4, LINE_THICKNESS / canvasScale))
-    local outThick = math.min(6.0, math.max(2.6, OUTLINE_THICKNESS / canvasScale))
+    canvasScale = math.max(0.5, math.min(32.0, canvasScale))
+    local coreThick = math.min(3.4, math.max(0.14, LINE_THICKNESS / canvasScale))
+    local outThick = math.min(5.6, math.max(0.24, OUTLINE_THICKNESS / canvasScale))
     local minStepSq = (2.5 / canvasScale) * (2.5 / canvasScale)
 
     local function ProjectPoint(contID, wx, wy)
@@ -1140,10 +1175,10 @@ function RoutePainter:RedrawWorldMap()
                         local totalLen = sqrt(dx * dx + dy * dy)
                         if totalLen >= 2 then
                             local alpha = leg.focused and 0.78 or 0.62
-                            local lThick = math.max(1.2, coreThick * 0.62)
-                            local oThick = math.max(2.0, outThick * 0.58)
-                            local dashLen = math.max(5.0, 9.0 / canvasScale)
-                            local gapLen = math.max(3.5, 6.0 / canvasScale)
+                            local lThick = math.max(0.12, coreThick * 0.62)
+                            local oThick = math.max(0.20, outThick * 0.58)
+                            local dashLen = math.max(0.8, 9.0 / canvasScale)
+                            local gapLen = math.max(0.5, 6.0 / canvasScale)
                             local step = dashLen + gapLen
                             local maxDashes = 28
                             local numSteps = math.min(maxDashes, math.max(1, math.ceil(totalLen / step)))
@@ -1192,16 +1227,16 @@ function RoutePainter:RedrawWorldMap()
                 local alpha = leg.focused and 0.96 or 0.84
                 local mult = leg.focused and 0.88 or 0.74
                 r, g, b, a = leg.r or 0.72, leg.g or 0.85, leg.b or 1.0, alpha
-                lThick = math.max(1.3, coreThick * mult)
-                oThick = math.max(2.4, outThick * (leg.focused and 0.85 or 0.72))
+                lThick = math.max(0.12, coreThick * mult)
+                oThick = math.max(0.22, outThick * (leg.focused and 0.85 or 0.72))
             elseif isTransit then
                 if leg.kind == "flight" then
                     r, g, b, a = 1.0, 0.85, 0.35, 0.78
                 else
                     r, g, b, a = 0.82, 0.90, 1.0, 0.70
                 end
-                lThick = math.max(1.2, coreThick * 0.58)
-                oThick = math.max(2.2, outThick * 0.55)
+                lThick = math.max(0.12, coreThick * 0.58)
+                oThick = math.max(0.20, outThick * 0.55)
             elseif isActiveLeg then
                 r, g, b, a = COLOR_CORE_R, COLOR_CORE_G, COLOR_CORE_B, COLOR_CORE_A
                 lThick = coreThick
@@ -1209,10 +1244,10 @@ function RoutePainter:RedrawWorldMap()
             else
                 -- Secondary walk leg (after transit/flight)
                 r, g, b, a = 0.05, 0.85, 0.98, 0.65
-                lThick = math.max(1.4, coreThick * 0.82)
-                oThick = math.max(2.6, outThick * 0.80)
+                lThick = math.max(0.14, coreThick * 0.82)
+                oThick = math.max(0.24, outThick * 0.80)
             end
-            local jointSize = math.max(1.8, lThick * 0.72)
+            local jointSize = math.max(0.18, lThick * 0.72)
 
             local nPts = #pts
             local startIdx = (not isPartyLeg and legNum == 1) and activeStartIdx or 1
@@ -1301,7 +1336,7 @@ function RoutePainter:RedrawWorldMap()
             destRing:SetTexture(MEDIA .. "ring")
             destRing:SetVertexColor(0.20, 1.0, 0.55, 0.95)
         end
-        local ringSize = math.max(10, 14 / canvasScale)
+        local ringSize = math.min(20, math.max(1.2, 18 / canvasScale))
         destRing:SetSize(ringSize, ringSize)
         destRing:SetPoint("CENTER", parent, "TOPLEFT", lastEndSX, lastEndSY)
         destRing:Show()

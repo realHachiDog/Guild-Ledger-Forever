@@ -318,7 +318,28 @@ local function CreateNavigationHUD()
     -- Right-click on the HUD arrow to dismiss / clear navigation (clean, no floating X button!)
     f:SetScript("OnMouseUp", function(_, btn)
         if btn == "RightButton" then
+            if GameTooltip and GameTooltip:IsOwned(f) then
+                GameTooltip:Hide()
+            end
             NavigationHUD:HideHUD()
+        end
+    end)
+
+    f:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        local L = GLF.L or {}
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:ClearLines()
+        local title = (activeNavData and (activeNavData.finalDestName or activeNavData.targetName))
+            or L["NAV_HUD_TT_TITLE"] or "Travel GPS"
+        GameTooltip:AddLine(title, 1.0, 0.84, 0.25)
+        GameTooltip:AddLine(L["NAV_HUD_TT_LEFT"] or "|cff38D975Left-Drag:|r Move HUD position", 0.9, 0.9, 0.9)
+        GameTooltip:AddLine(L["NAV_HUD_TT_RIGHT"] or "|cffF56565Right-Click:|r Stop GPS & clear route", 0.9, 0.9, 0.9)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function(self)
+        if GameTooltip and GameTooltip:IsOwned(self) then
+            GameTooltip:Hide()
         end
     end)
 

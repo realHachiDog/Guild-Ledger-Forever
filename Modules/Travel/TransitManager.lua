@@ -532,8 +532,9 @@ function TransitManager:RecordSighting(routeId, epoch, seenTimestamp, source, br
             diff = period - diff
         end
 
-        -- If existing measurement is fresh (< 30 min)
-        if math.abs(ageDiff) < 1800 then
+        -- If existing measurement is fresh (< 20 min), protect high-confidence and smooth small jitter;
+        -- if >= 20 min older, snap 100% to the fresh calibration to eliminate accumulated server-tick drift!
+        if math.abs(ageDiff) < 1200 then
             -- Tip 3: Protect high-confidence sighting from low-confidence noise
             if newConf < oldConf and diff < 4000 then
                 return false
@@ -625,16 +626,17 @@ function TransitManager:OnSyncTransitSighting(data, sender)
 
     if not peerEpoch or not period or period <= 0 then return end
 
-    -- Swarm Echo Suppression: If we have a pending broadcast for this route,
-    -- and peer's epoch matches ours within 3 seconds modulo period,
-    -- peer already informed the guild! Cancel our scheduled transmission to avoid duplicate traffic.
+    -- Swarm Echo Suppression: If we have a pending broadcast/reply for this route,
+    -- and peer's epoch matches ours within 3s OR peer already shared an equally fresh/fresher sighting,
+    -- peer already informed the guild! Cancel our scheduled transmission to prevent reply storms.
     local pending = pendingBroadcasts[routeId]
     if pending then
         local diff = math.abs((pending.epoch - peerEpoch) % period)
         if diff > (period / 2) then diff = period - diff end
-        if diff < 3000 then
+        if diff < 3000 or (pending.seen and seen >= (pending.seen - 120)) then
             if pending.timer then pending.timer:Cancel() end
             pendingBroadcasts[routeId] = nil
+            lastBroadcast[routeId] = GetTime()
         end
     end
 
@@ -690,30 +692,70 @@ function TransitManager:OnSyncTransitRequest(data, channel, sender)
     if not s or not s.epoch or not route or not route.period then return end
 
     local nowServer = GetServerTime()
-    -- Only respond if our sighting is reasonably fresh (< 25 min)
-    if (nowServer - (s.seen or 0)) > 1500 then return end
+    local age = nowServer - (s.seen or 0)
+    -- Only respond if our sighting is reasonably fresh (< 45 min) to prevent propagating drifted epochs
+    if age < 0 then age = 0 end
+    if age > 2700 then return end
 
-    -- Cooldown check so we don't spam if multiple players ask
+    -- Cooldown & pending check so a 50-player guild never causes a reply storm
     local now = GetTime()
-    if lastBroadcast[routeId] and (now - lastBroadcast[routeId] < 30) then return end
+    if pendingBroadcasts[routeId] then return end
+    if lastBroadcast[routeId] and (now - lastBroadcast[routeId] < 60) then return end
 
-    -- Reply with small randomized jitter (0.5 to 2.5s) to avoid simultaneous replies
-    local jitter = 0.5 + (math.random() * 2.0)
-    C_Timer.After(jitter, function()
+    -- Freshness-weighted jitter on GUILD: freshest sighting fires first (~0.6-1.7s),
+    -- and all other guildies hear it via OnSyncTransitSighting and cancel their pending timers (k = 1 echo suppression).
+    local jitter = 0.5 + (age / 2700) * 2.5 + (math.random() * 1.2)
+    local entry = {
+        epoch = s.epoch,
+        period = route.period,
+        seen = s.seen or nowServer,
+        confidence = s.confidence or 10,
+    }
+    entry.timer = C_Timer.NewTimer(jitter, function()
+        pendingBroadcasts[routeId] = nil
         if not IsInGuild() then return end
         lastBroadcast[routeId] = GetTime()
         if GLF.SyncEngine and GLF.SyncEngine.QueueMessage then
             local payload = GLF.SyncEngine:EncodeMap({
                 r = routeId,
-                ep = math.floor(s.epoch),
-                p = math.floor(route.period),
-                ts = s.seen or nowServer,
-                c = 10,
+                ep = math.floor(entry.epoch),
+                p = math.floor(entry.period),
+                ts = entry.seen,
+                c = entry.confidence,
             })
-            GLF.SyncEngine:QueueMessage("TRANSIT_SIGHT", payload, channel or "GUILD", sender, "TR:" .. routeId)
+            GLF.SyncEngine:QueueMessage("TRANSIT_SIGHT", payload, "GUILD", nil, "TR:" .. routeId)
         end
     end)
+    pendingBroadcasts[routeId] = entry
 end
+
+-- Automatically requests fresh guild calibrations for any stored sighting older than 30 min (anti-drift on login / AFK return)
+local lastStaleRefreshAt = 0
+function TransitManager:RefreshStaleSightings()
+    if not IsInGuild() then return end
+    local now = GetTime()
+    if (now - lastStaleRefreshAt) < 900 then return end -- At most once every 15 minutes
+    lastStaleRefreshAt = now
+
+    local tdb = self:EnsureDB()
+    if not (tdb and tdb.sightings) then return end
+    local nowServer = GetServerTime()
+    local requested = 0
+    for routeId, s in pairs(tdb.sightings) do
+        local age = nowServer - (s.seen or 0)
+        if age >= 1800 and age <= MAX_SIGHTING_AGE then
+            self:RequestTransitSighting(routeId)
+            requested = requested + 1
+            if requested >= 4 then break end -- Cap burst to 4 stale routes per cycle
+        end
+    end
+end
+
+GLF:RegisterGameEvent("PLAYER_LOGIN", function()
+    C_Timer.After(14, function()
+        TransitManager:RefreshStaleSightings()
+    end)
+end)
 
 function TransitManager:OnSyncSighting(payload, sender)
     if not payload or sender == GLF:GetPlayerShortName() then return end
@@ -1550,6 +1592,9 @@ function TransitManager:CheckPlatformWait()
         return false
     end
 
+    -- Opportunistically refresh any >= 30m stale sightings when approaching a dock (15m cooldown + echo-suppressed replies)
+    self:RefreshStaleSightings()
+
     local arrIn, depIn, isTimed, bestRouteId = self:GetNextArrival(dock.kind, dock.serviceId, dock.side)
 
     -- CRITICAL FIX: If transport is NOT timed (no recent sighting), DO NOT show HUD or spam chat!
@@ -1661,6 +1706,9 @@ end
 -- Local City Timetable & Walk ETA Calculation
 -- ============================================================================
 function TransitManager:GetLocalCityTransports()
+    -- Refresh >= 30m stale sightings when opening/viewing the timetable (15m cooldown, zero reply storm)
+    self:RefreshStaleSightings()
+
     local results = {}
     local transports = GLF.Data and GLF.Data.Transports
     if not transports then return results end

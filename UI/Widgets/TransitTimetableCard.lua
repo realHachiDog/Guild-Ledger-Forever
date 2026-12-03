@@ -78,6 +78,9 @@ function TimetableCard:CreateFrame()
     -- Location subtitle
     local subtitle = cardFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     subtitle:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 10, -2)
+    subtitle:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -10, -2)
+    subtitle:SetJustifyH("LEFT")
+    subtitle:SetWordWrap(false)
     subtitle:SetTextColor(0.65, 0.68, 0.75)
     cardFrame.subtitle = subtitle
 
@@ -120,7 +123,7 @@ local function GetRow(parent, index)
     end
 
     local row = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    row:SetHeight(52)
+    row:SetHeight(58)
     row:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Buttons\\WHITE8x8",
@@ -130,25 +133,36 @@ local function GetRow(parent, index)
     row:SetBackdropColor(0.12, 0.14, 0.18, 0.8)
     row:SetBackdropBorderColor(0.2, 0.22, 0.28, 0.6)
 
-    local title = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    title:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -6)
-    row.title = title
-
     local distText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     distText:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -6)
+    distText:SetJustifyH("RIGHT")
     distText:SetTextColor(0.65, 0.68, 0.75)
     row.distText = distText
 
-    local waitText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    waitText:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-    row.waitText = waitText
+    local title = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -6)
+    title:SetPoint("RIGHT", distText, "LEFT", -6, 0)
+    title:SetJustifyH("LEFT")
+    title:SetWordWrap(false)
+    row.title = title
 
     local statusBadge = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    statusBadge:SetPoint("TOPRIGHT", distText, "BOTTOMRIGHT", 0, -3)
+    statusBadge:SetPoint("TOPRIGHT", distText, "BOTTOMRIGHT", 0, -4)
+    statusBadge:SetJustifyH("RIGHT")
     row.statusBadge = statusBadge
 
+    local waitText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    waitText:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    waitText:SetPoint("RIGHT", statusBadge, "LEFT", -6, 0)
+    waitText:SetJustifyH("LEFT")
+    waitText:SetWordWrap(false)
+    row.waitText = waitText
+
     local walkText = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    walkText:SetPoint("TOPLEFT", waitText, "BOTTOMLEFT", 0, -3)
+    walkText:SetPoint("TOPLEFT", waitText, "BOTTOMLEFT", 0, -4)
+    walkText:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    walkText:SetJustifyH("LEFT")
+    walkText:SetWordWrap(true)
     row.walkText = walkText
 
     if GLF.UI and GLF.UI.Theme and GLF.UI.Theme.ApplyFontToHierarchy then
@@ -175,7 +189,7 @@ function TimetableCard:Refresh()
     end
 
     if not transports or #transports == 0 then
-        cardFrame:SetSize(280, 90)
+        cardFrame:SetSize(320, 92)
         local emptyRow = GetRow(cardFrame.container, 1)
         emptyRow:SetPoint("TOPLEFT", cardFrame.container, "TOPLEFT", 0, 0)
         emptyRow:SetPoint("TOPRIGHT", cardFrame.container, "TOPRIGHT", 0, 0)
@@ -188,15 +202,15 @@ function TimetableCard:Refresh()
         return
     end
 
-    local totalHeight = 44 + (#transports * 56)
-    cardFrame:SetSize(320, totalHeight)
+    local totalHeight = 46 + (#transports * 62)
+    cardFrame:SetSize(380, totalHeight)
 
     for i, tr in ipairs(transports) do
         local row = GetRow(cardFrame.container, i)
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", cardFrame.container, "TOPLEFT", 0, -(i - 1) * 56)
-        row:SetPoint("TOPRIGHT", cardFrame.container, "TOPRIGHT", 0, -(i - 1) * 56)
-        row:SetHeight(52)
+        row:SetPoint("TOPLEFT", cardFrame.container, "TOPLEFT", 0, -(i - 1) * 62)
+        row:SetPoint("TOPRIGHT", cardFrame.container, "TOPRIGHT", 0, -(i - 1) * 62)
+        row:SetHeight(58)
 
         local kindLabel = (tr.kind == "tram") and (L["TRAVEL_KIND_TRAM"] or "Tram")
             or ((tr.kind == "zeppelin") and (L["TRAVEL_KIND_ZEPPELIN"] or "Zeppelin")
@@ -257,13 +271,23 @@ function TimetableCard:Toggle()
     end
 end
 
+function TimetableCard:IsShown()
+    return cardFrame and cardFrame:IsShown() or false
+end
+
 function TimetableCard:Show()
     local frame = self:CreateFrame()
     frame:Show()
+    if GLF.Modules and GLF.Modules.OpenMapBridge then
+        GLF.Modules.OpenMapBridge:RefreshMenuToggles()
+    end
 end
 
 function TimetableCard:Hide()
     if cardFrame then
         cardFrame:Hide()
+    end
+    if GLF.Modules and GLF.Modules.OpenMapBridge then
+        GLF.Modules.OpenMapBridge:RefreshMenuToggles()
     end
 end

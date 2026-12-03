@@ -60,6 +60,7 @@ Modules\Travel\TransitManager.lua
 Modules\Travel\FlightTracker.lua
 Modules\Travel\NavEngine.lua
 Modules\Travel\MultimodalRouter.lua
+Modules\Travel\OpenMapBridge.lua
 
 # Polestar-Inspired Modern UI Framework
 UI\Theme.lua

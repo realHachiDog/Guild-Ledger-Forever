@@ -908,9 +908,25 @@ function Router:FindBestRoute(destInst, destX, destY, destName, skipCache)
 
     local candidateRoutes = {}
 
+    -- Local same-zone walk (e.g. Flight Master -> nearby pin, or short town walk): ~1.20x road factor
+    local function EstimateLocalWalkSec(distYards)
+        return (distYards * 1.20) / speed
+    end
+
+    -- Direct cross-country walk without Flight Master:
+    -- Short walks (<= 600 yd) stay at ~1.20x; longer cross-zone treks cross mountain ranges,
+    -- zone walls, and winding passes (scaling smoothly up to 2.50x at >= 1500 yd), matching
+    -- real Classic/Forever road distances (e.g. Ironforge -> Wetlands is ~1850 yd Euclidean vs ~5000 yd road).
     local function EstimateWalkSec(distYards)
-        -- Real WoW Classic/Forever roads curve around mountains, rivers, and zone passes (~1.45x Euclidean distance)
-        local effDist = (distYards > 350) and (distYards * 1.45) or distYards
+        local effDist
+        if distYards <= 600 then
+            effDist = distYards * 1.20
+        elseif distYards <= 1500 then
+            local t = (distYards - 600) / 900
+            effDist = distYards * (1.20 + t * 1.30) -- 1.20x -> 2.50x
+        else
+            effDist = distYards * 2.50
+        end
         return effDist / speed
     end
 
@@ -959,8 +975,8 @@ function Router:FindBestRoute(destInst, destX, destY, destName, skipCache)
             if originFM and targetFM and (originFM.id ~= targetFM.id) then
                 local flightSec, hops = ft:EstimateFlightDijkstra(originFM.id, targetFM.id)
                 if flightSec and flightSec > 0 then
-                    local w1 = EstimateWalkSec(distToOrigin)
-                    local w2 = EstimateWalkSec(distFromTarget)
+                    local w1 = EstimateLocalWalkSec(distToOrigin)
+                    local w2 = EstimateLocalWalkSec(distFromTarget)
                     local tot = w1 + flightSec + w2
                     local hopText = (hops and #hops > 2) and string.format(" (%d)", #hops - 2) or ""
                     table.insert(plans, {
@@ -1022,8 +1038,8 @@ function Router:FindBestRoute(destInst, destX, destY, destName, skipCache)
                             if exitFM and exitFM.id ~= targetFM.id and distExitFM < 450 then
                                 local flySec, comboHops = ft:EstimateFlightDijkstra(exitFM.id, targetFM.id)
                                 if flySec and flySec > 0 then
-                                    local wExit = EstimateWalkSec(distExitFM)
-                                    local wFinal = EstimateWalkSec(distFromTarget)
+                                    local wExit = EstimateLocalWalkSec(distExitFM)
+                                    local wFinal = EstimateLocalWalkSec(distFromTarget)
                                     local comboTot = w1 + waitSec + dir.ride + wExit + flySec + wFinal
                                     table.insert(plans, {
                                         type = "TRANSIT_FLIGHT",
