@@ -1,3 +1,10 @@
+### Guild Ledger: Forever — v1.7.7 (Upcoming)
+
+- **Bug Fix — "I Need Help" Ghost Requests & Roster Enrichment:** Added strict inbound validation and auto-cleanup to reject corrupted `Lv 1 "Need Help"` ghost entries relayed by older `<= v1.7.4` clients, and automatically enrich missing requester level/class from the live Guild Roster.
+- **Improvement — Offline-Triggered 180-Minute Request TTL:** "I Need Help" requests now stay active while the requester is online, begin their 180-minute (3-hour) expiry countdown only once the requester goes offline, and automatically reset the timer if they log back in within 3 hours.
+
+---
+
 ### Guild Ledger: Forever — v1.7.6
 
 - **Bug Fix — Officer Invite Ticket:** Made the `/ginvite` command box read-only so it can no longer be accidentally overwritten while moving, and prevented the popup from stealing WASD movement focus when it appears.

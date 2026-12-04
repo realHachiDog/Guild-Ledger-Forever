@@ -18,7 +18,8 @@ local QuestHelpManager = {
 }
 GLF:RegisterModule("QuestHelpManager", QuestHelpManager)
 
-local STALE_EXPIRY = 86400 -- 24 hours stale & tombstone cleanup
+local STALE_EXPIRY     = 10800 -- 180 minutes (3 hours) offline TTL (pauses/resets while requester is online)
+local TOMBSTONE_EXPIRY = 86400 -- 24 hours tombstone & hard safety cap
 
 -- Canonicalize name using Guild Roster
 local function CanonicalMemberName(rawName)
@@ -145,15 +146,56 @@ function QuestHelpManager:GetActiveRequests()
 
     -- Prune expired tombstones (> 24h)
     for rName, remTs in pairs(gdb.questHelp.removedTimestamps) do
-        if type(remTs) ~= "number" or (now - remTs) >= STALE_EXPIRY then
+        if type(remTs) ~= "number" or (now - remTs) >= TOMBSTONE_EXPIRY then
             gdb.questHelp.removedTimestamps[rName] = nil
         end
     end
 
     for reqKey, req in pairs(gdb.questHelp.activeRequests) do
         local remTs = gdb.questHelp.removedTimestamps[reqKey]
-        if req and req.updatedAt and (now - req.updatedAt) < STALE_EXPIRY and (not remTs or remTs < req.updatedAt) then
-            table.insert(list, req)
+        -- Also purge corrupted ghost entries relayed by older <= v1.7.4 peers (empty title/note/questID + Lv 1)
+        local isGhost = req and (req.questTitle == "Need Help" or req.questTitle == "")
+            and (tonumber(req.level) or 1) <= 1 and (tonumber(req.questID) or 0) == 0
+            and (req.note == nil or req.note == "")
+        if req and not isGhost and req.updatedAt and (not remTs or remTs < req.updatedAt) then
+            -- Offline-triggered 180m TTL: stays alive while requester is online; resets if they come back within 3h!
+            local rInfo = GLF.FindGuildMemberInfo and GLF:FindGuildMemberInfo(req.requester or reqKey)
+            local isExpired = false
+            if (now - req.updatedAt) >= TOMBSTONE_EXPIRY then
+                isExpired = true -- 24h hard safety cap
+            elseif rInfo then
+                if rInfo.online then
+                    req.offlineSince = nil -- Online: pause & reset offline TTL
+                else
+                    if not req.offlineSince then
+                        -- If we just noticed them offline, start TTL from now (or updatedAt if already older)
+                        req.offlineSince = math.max(req.updatedAt, now)
+                        if (now - req.updatedAt) >= STALE_EXPIRY then
+                            req.offlineSince = req.updatedAt
+                        end
+                    end
+                    if (now - req.offlineSince) >= STALE_EXPIRY then
+                        isExpired = true
+                    end
+                end
+            elseif (now - req.updatedAt) >= STALE_EXPIRY then
+                isExpired = true -- Not in roster -> standard 180m TTL
+            end
+
+            if not isExpired then
+                -- Enrich level/class from live Guild Roster if missing or stale
+                if rInfo then
+                    if rInfo.level and rInfo.level > 0 and (not req.level or req.level <= 1) then
+                        req.level = rInfo.level
+                    end
+                    if rInfo.class and rInfo.class ~= "" and (not req.class or req.class == "") then
+                        req.class = rInfo.class
+                    end
+                end
+                table.insert(list, req)
+            else
+                gdb.questHelp.activeRequests[reqKey] = nil
+            end
         else
             gdb.questHelp.activeRequests[reqKey] = nil
         end
@@ -321,11 +363,23 @@ function QuestHelpManager:OnSyncMessage(msgType, data, sender)
     local now = GetServerTime()
 
     if msgType == "QHELP_POST" then
+        -- 0. Reject corrupted/empty ghost payloads (e.g. relayed by <= v1.7.4 peers that failed to decode GLF2 ~Z frames)
+        if not data.requester and not data.questTitle and not data.level and not data.updatedAt then
+            return
+        end
+        local rawTitle = tostring(data.questTitle or "")
+        local rawNote  = tostring(data.note or "")
+        local rawLevel = tonumber(data.level) or 0
+        local rawQID   = tonumber(data.questID) or 0
+        if (rawTitle == "" or rawTitle == "Need Help") and rawNote == "" and rawLevel <= 1 and rawQID == 0 then
+            return
+        end
+
         local requester = CanonicalMemberName(data.requester or sender)
         local recUpdated = tonumber(data.updatedAt) or now
         local recCreated = tonumber(data.createdAt) or recUpdated
 
-        -- 1. Drop expired requests (> 24h old)
+        -- 1. Drop expired requests (> 180m old)
         if (now - recUpdated) >= STALE_EXPIRY then
             return
         end
@@ -374,13 +428,20 @@ function QuestHelpManager:OnSyncMessage(msgType, data, sender)
             return
         end
 
+        local rInfo = GLF.FindGuildMemberInfo and GLF:FindGuildMemberInfo(requester)
+        local parsedLevel = tonumber(data.level) or (existing and existing.level) or (rInfo and rInfo.level) or 1
+        if parsedLevel <= 1 and rInfo and rInfo.level and rInfo.level > 1 then
+            parsedLevel = rInfo.level
+        end
+        local parsedClass = data.class or (existing and existing.class) or (rInfo and rInfo.class) or "WARRIOR"
+
         local record = {
             requester = requester,
-            class = data.class or (existing and existing.class) or "WARRIOR",
-            level = tonumber(data.level) or (existing and existing.level) or 1,
+            class = parsedClass,
+            level = parsedLevel,
             questID = tonumber(data.questID) or 0,
             questTitle = data.questTitle or "Need Help",
-            questLevel = tonumber(data.questLevel) or 1,
+            questLevel = tonumber(data.questLevel) or parsedLevel,
             isElite = (data.isElite == true or data.isElite == "true" or data.isElite == "1"),
             suggestedGroup = tonumber(data.suggestedGroup) or 0,
             zone = data.zone or "",
@@ -465,7 +526,7 @@ function QuestHelpManager:OnSyncMessage(msgType, data, sender)
                 -- Also send recent tombstones (if we are owner or officer) to purge zombie requests on the joining peer
                 local amOfficer = GLF:IsNameOfficerOrGM(myName)
                 for rName, remTs in pairs(gdb.questHelp.removedTimestamps) do
-                    if type(remTs) == "number" and (now - remTs) < STALE_EXPIRY and (rName == myName or amOfficer) then
+                    if type(remTs) == "number" and (now - remTs) < TOMBSTONE_EXPIRY and (rName == myName or amOfficer) then
                         count = count + 1
                         C_Timer.After(count * 0.3, function()
                             local payload = GLF.SyncEngine:EncodeMap({
