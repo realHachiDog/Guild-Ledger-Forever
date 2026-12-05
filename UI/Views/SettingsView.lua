@@ -232,6 +232,27 @@ function SettingsView:Create(parent)
     )
     self.navTeleportsToggle = navTeleportsToggle
 
+    -- 4b. Walking Route Style (Fastest / Balanced / Roads)
+    local rowNavStyle = AddRow(
+        navCard,
+        L["SETTINGS_NAV_STYLE_TITLE"] or "Walking Route Style",
+        L["SETTINGS_NAV_STYLE_SUB"] or "Choose how strongly the GPS prefers roads over off-road shortcuts.",
+        40
+    )
+    local navStyleItems = {
+        { value = "fastest",  text = L["SETTINGS_NAV_STYLE_FASTEST"]  or "Fastest" },
+        { value = "balanced", text = L["SETTINGS_NAV_STYLE_BALANCED"] or "Balanced" },
+        { value = "roads",    text = L["SETTINGS_NAV_STYLE_ROADS"]    or "Roads" },
+    }
+    local navStyleDropdown = Widgets:CreateDropdown(rowNavStyle, 170, 24, navStyleItems, s.navRouteStyle or "balanced", function(val)
+        GetS().navRouteStyle = val
+        if GLF.Modules and GLF.Modules.MultimodalRouter and GLF.Modules.MultimodalRouter.RefreshRouteStyle then
+            GLF.Modules.MultimodalRouter:RefreshRouteStyle()
+        end
+    end)
+    navStyleDropdown:SetPoint("RIGHT", rowNavStyle, "RIGHT", 0, 0)
+    self.navStyleDropdown = navStyleDropdown
+
     -- 5. World Map Route Line
     local _, navWorldLineToggle = AddToggleRow(
         navCard,
@@ -1017,6 +1038,7 @@ function SettingsView:Refresh()
     if self.navAutoPinToggle then self.navAutoPinToggle:SetChecked(s.navAutoPin ~= false) end
     if self.navWayToggle then self.navWayToggle:SetChecked(s.navWayCommand ~= false) end
     if self.navTeleportsToggle then self.navTeleportsToggle:SetChecked(s.navUseTeleports ~= false) end
+    if self.navStyleDropdown then self.navStyleDropdown:SetValue(s.navRouteStyle or "balanced") end
     if self.navWorldLineToggle then self.navWorldLineToggle:SetChecked(s.navShowWorldMapLine ~= false) end
     if self.navMinimapLineToggle then self.navMinimapLineToggle:SetChecked(s.navShowMinimapLine ~= false) end
     if self.flightToggle then self.flightToggle:SetChecked(s.enableFlightHUD ~= false) end

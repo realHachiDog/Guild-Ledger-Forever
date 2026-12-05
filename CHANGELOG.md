@@ -2,6 +2,8 @@
 
 - **Bug Fix — "I Need Help" Ghost Requests & Roster Enrichment:** Added strict inbound validation and auto-cleanup to reject corrupted `Lv 1 "Need Help"` ghost entries relayed by older `<= v1.7.4` clients, and automatically enrich missing requester level/class from the live Guild Roster.
 - **Improvement — Offline-Triggered 180-Minute Request TTL:** "I Need Help" requests now stay active while the requester is online, begin their 180-minute (3-hour) expiry countdown only once the requester goes offline, and automatically reset the timer if they log back in within 3 hours.
+- **Bug Fix — Multimodal Router Hearthstone Loop:** Unified the ground-walk cost formula across direct walks and Flight Master approach/exit legs (`EstimateWalkSec`), fixing an asymmetric heuristic bug where a long exit walk from a Flight Master (e.g., Darkshire → Northern STV) received an artificial `1.20x` vs `2.50x` discount and caused the router to suggest Hearthstoning away just to fly right back to the same Flight Master. Also added a guard against suggesting Hearthstone/Teleports when already within 250 yd of the destination inn.
+- **New — GPS Walking Route Style (`Fastest` / `Balanced` / `Roads`):** Added Polestar-style walking route preference in **Settings → GPS & Travel** so you can choose between shortest off-road shortcuts (`Fastest`), balanced road preference (`Balanced`, default), or strong road preference (`Roads`), with instant live re-routing when changed.
 
 ---
 

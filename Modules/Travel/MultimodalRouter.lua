@@ -15,6 +15,22 @@ local activeJourney = nil -- { destCont, destX, destY, destName, isDungeon, dung
 local routeCache = {}     -- key -> { best, all, at }
 local cachedPostLegs = {} -- "cont:toX:toY" -> { fromX, fromY, points, at }
 
+local function GetRouteStyle()
+    local st = GLF and GLF.db and GLF.db.settings and GLF.db.settings.navRouteStyle
+    if st == "fastest" or st == "balanced" or st == "roads" then
+        return st
+    end
+    return "balanced"
+end
+
+function Router:RefreshRouteStyle()
+    wipe(routeCache)
+    wipe(cachedPostLegs)
+    if activeJourney then
+        self:ContinueActiveJourney()
+    end
+end
+
 local function GetCharJourneyKey()
     local name = (UnitName and UnitName("player")) or "Player"
     local realm = (GetRealmName and GetRealmName()) or "Realm"
@@ -383,6 +399,7 @@ function Router:StartStandaloneNav(continentID, destX, destY, destLabel, firstSt
                 end, {
                     waterWalking = isGhost,
                     profile = profile,
+                    style = GetRouteStyle(),
                 })
                 if type(cJob) == "table" then cJob.urgent = true end
             end
@@ -410,6 +427,7 @@ function Router:StartStandaloneNav(continentID, destX, destY, destLabel, firstSt
         local opts = {
             waterWalking = isGhost,
             profile = profile,
+            style = GetRouteStyle(),
             walkLevel = walkLvl,
             homeHub = homeHub,
         }
@@ -441,6 +459,7 @@ function Router:StartStandaloneNav(continentID, destX, destY, destLabel, firstSt
             local postOpts = {
                 waterWalking = isGhost,
                 profile = profile,
+                style = GetRouteStyle(),
                 walkLevel = walkLvl,
             }
 
@@ -478,6 +497,7 @@ function Router:StartStandaloneNav(continentID, destX, destY, destLabel, firstSt
                 end, {
                     waterWalking = isGhost,
                     profile = profile,
+                    style = GetRouteStyle(),
                 })
                 if type(cJob) == "table" then cJob.urgent = true end
             end
@@ -650,6 +670,7 @@ function Router:RequestReroute(navData, existingPoints, curSegIdx)
                     local opts = {
                         waterWalking = (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) and true or false,
                         profile = GetPlayerFactionProfile(),
+                        style = GetRouteStyle(),
                         walkLevel = (UnitLevel and UnitLevel("player")) or 0,
                     }
                     activeSearchJob = nav:FindPath(pInst, fromPt, toPt, function(bridge)
@@ -908,15 +929,12 @@ function Router:FindBestRoute(destInst, destX, destY, destName, skipCache)
 
     local candidateRoutes = {}
 
-    -- Local same-zone walk (e.g. Flight Master -> nearby pin, or short town walk): ~1.20x road factor
-    local function EstimateLocalWalkSec(distYards)
-        return (distYards * 1.20) / speed
-    end
-
-    -- Direct cross-country walk without Flight Master:
-    -- Short walks (<= 600 yd) stay at ~1.20x; longer cross-zone treks cross mountain ranges,
-    -- zone walls, and winding passes (scaling smoothly up to 2.50x at >= 1500 yd), matching
-    -- real Classic/Forever road distances (e.g. Ironforge -> Wetlands is ~1850 yd Euclidean vs ~5000 yd road).
+    -- Unified ground walk estimator:
+    -- Short local walks (<= 600 yd, e.g. town walk to a Flight Master or dock) use 1.20x road factor;
+    -- longer cross-zone treks scale smoothly up to 2.50x at >= 1500 yd to reflect real winding roads
+    -- and mountain passes. Using the SAME function for both direct walks and Flight Master approach/exit
+    -- walks preserves cost consistency (so a Hearthstone + Fly back to your current Flight Master can
+    -- never get an artificial 1.20x vs 2.50x discount over walking directly).
     local function EstimateWalkSec(distYards)
         local effDist
         if distYards <= 600 then
@@ -975,8 +993,8 @@ function Router:FindBestRoute(destInst, destX, destY, destName, skipCache)
             if originFM and targetFM and (originFM.id ~= targetFM.id) then
                 local flightSec, hops = ft:EstimateFlightDijkstra(originFM.id, targetFM.id)
                 if flightSec and flightSec > 0 then
-                    local w1 = EstimateLocalWalkSec(distToOrigin)
-                    local w2 = EstimateLocalWalkSec(distFromTarget)
+                    local w1 = EstimateWalkSec(distToOrigin)
+                    local w2 = EstimateWalkSec(distFromTarget)
                     local tot = w1 + flightSec + w2
                     local hopText = (hops and #hops > 2) and string.format(" (%d)", #hops - 2) or ""
                     table.insert(plans, {
@@ -1038,8 +1056,8 @@ function Router:FindBestRoute(destInst, destX, destY, destName, skipCache)
                             if exitFM and exitFM.id ~= targetFM.id and distExitFM < 450 then
                                 local flySec, comboHops = ft:EstimateFlightDijkstra(exitFM.id, targetFM.id)
                                 if flySec and flySec > 0 then
-                                    local wExit = EstimateLocalWalkSec(distExitFM)
-                                    local wFinal = EstimateLocalWalkSec(distFromTarget)
+                                    local wExit = EstimateWalkSec(distExitFM)
+                                    local wFinal = EstimateWalkSec(distFromTarget)
                                     local comboTot = w1 + waitSec + dir.ride + wExit + flySec + wFinal
                                     table.insert(plans, {
                                         type = "TRANSIT_FLIGHT",
@@ -1159,8 +1177,10 @@ function Router:FindBestRoute(destInst, destX, destY, destName, skipCache)
     -- 5. Hearthstone & Class Teleports (Mage Teleport, Shaman Astral Recall, Druid Moonglade)
     local teleports = GetAvailableTeleports(facBit)
     for _, tp in ipairs(teleports) do
+        -- Never suggest teleporting/hearthstoning to a location we are already standing next to
+        local alreadyAtTP = (pInst == tp.cont) and (math.sqrt((px - tp.x)^2 + (py - tp.y)^2) < 250)
         local afterPlan = nil
-        if tp.cont == destInst then
+        if not alreadyAtTP and tp.cont == destInst then
             afterPlan = FindBestSameContinentPlan(destInst, tp.x, tp.y, destX, destY, destName)
         end
         if afterPlan then
