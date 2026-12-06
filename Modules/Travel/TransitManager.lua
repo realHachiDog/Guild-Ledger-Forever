@@ -415,7 +415,335 @@ local function CalculateTransitProgress(srv, part, route, phase)
     return destName or ((GLF.L and GLF.L["TRAVEL_DESTINATION_DEFAULT"]) or "Destination"), arriveInSec, legDurationSec, progress, destStop
 end
 
-function TransitManager:GetDockNearPlayer(maxDistance)
+-- 1:1 Ported Voyager Pier Polygons (Exact live-measured piers & zeppelin towers)
+local PIER_ZONES = {
+    {
+        name = "Stormwind Harbor",
+        inst = 0,
+        services = {
+            { serviceId = "boat-stormwind-auberdine", side = "a" },
+        },
+        pts = { {-8616.9, 1238.0}, {-8588.9, 1253.0}, {-8632.0, 1338.2}, {-8659.3, 1323.7} },
+    },
+    {
+        name = "Auberdine [1] Menethil",
+        inst = 1,
+        services = {
+            { serviceId = "boat-auberdine-menethil", side = "a", badge = "[1] " },
+        },
+        pts = { {6487.2, 787.9}, {6416.3, 810.4}, {6421.5, 827.7}, {6492.8, 805.3} },
+    },
+    {
+        name = "Auberdine [2] Stormwind",
+        inst = 1,
+        services = {
+            { serviceId = "boat-stormwind-auberdine", side = "b", badge = "[2] " },
+        },
+        pts = { {6493.0, 804.7}, {6535.1, 932.3}, {6552.8, 926.4}, {6510.9, 800.2} },
+    },
+    {
+        name = "Auberdine [3] Rut'theran",
+        inst = 1,
+        services = {
+            { serviceId = "boat-auberdine-ruttheran", side = "a", badge = "[3] " },
+        },
+        pts = { {6511.2, 799.9}, {6585.7, 776.4}, {6580.1, 758.5}, {6505.3, 782.5} },
+    },
+    {
+        name = "Auberdine (Main Pier)",
+        inst = 1,
+        services = {
+            { serviceId = "boat-auberdine-menethil",  side = "a", badge = "[1] " },
+            { serviceId = "boat-stormwind-auberdine", side = "b", badge = "[2] " },
+            { serviceId = "boat-auberdine-ruttheran", side = "a", badge = "[3] " },
+        },
+        pts = { {6411.2, 559.9}, {6493.4, 805.2}, {6510.6, 799.9}, {6428.2, 554.2} },
+    },
+    {
+        name = "Rut'theran Village (Seg 1)",
+        inst = 1,
+        services = { { serviceId = "boat-auberdine-ruttheran", side = "b" } },
+        pts = { {8667.8, 980.4}, {8631.9, 995.9}, {8637.0, 1006.7}, {8672.3, 991.4} },
+    },
+    {
+        name = "Rut'theran Village (Seg 2)",
+        inst = 1,
+        services = { { serviceId = "boat-auberdine-ruttheran", side = "b" } },
+        pts = { {8632.2, 996.1}, {8597.4, 1006.4}, {8600.8, 1017.8}, {8637.5, 1006.5} },
+    },
+    {
+        name = "Rut'theran Village (Seg 3)",
+        inst = 1,
+        services = { { serviceId = "boat-auberdine-ruttheran", side = "b" } },
+        pts = { {8597.4, 1006.4}, {8544.3, 1015.5}, {8546.0, 1027.6}, {8600.7, 1017.8} },
+    },
+    {
+        name = "Menethil [1] Southshore/Auberdine (Seg 1)",
+        inst = 0,
+        services = { { serviceId = "boat-menethil-southshore", side = "a", badge = "[1] " } },
+        pts = { {-3743.5, -708.9}, {-3787.0, -633.2}, {-3770.4, -623.2}, {-3723.9, -696.7} },
+    },
+    {
+        name = "Menethil [1] Southshore/Auberdine (Seg 2)",
+        inst = 0,
+        services = { { serviceId = "boat-menethil-southshore", side = "a", badge = "[1] " } },
+        pts = { {-3758.8, -642.9}, {-3770.4, -623.2}, {-3718.5, -594.4}, {-3708.4, -611.8} },
+    },
+    {
+        name = "Menethil [1] Southshore/Auberdine (Seg 3)",
+        inst = 0,
+        services = { { serviceId = "boat-menethil-southshore", side = "a", badge = "[1] " } },
+        pts = { {-3737.6, -604.4}, {-3751.8, -580.1}, {-3729.2, -567.4}, {-3718.5, -594.3} },
+    },
+    {
+        name = "Menethil [1] Southshore/Auberdine (Seg 4)",
+        inst = 0,
+        services = { { serviceId = "boat-menethil-southshore", side = "a", badge = "[1] " } },
+        pts = { {-3720.5, -591.2}, {-3716.7, -589.0}, {-3729.3, -567.4}, {-3733.9, -570.0} },
+    },
+    {
+        name = "Menethil [2] Theramore (Seg 1)",
+        inst = 0,
+        services = { { serviceId = "boat-menethil-theramore", side = "a", badge = "[2] " } },
+        pts = { {-3837.2, -765.6}, {-3926.3, -620.2}, {-3907.9, -608.7}, {-3818.7, -755.6} },
+    },
+    {
+        name = "Menethil [2] Theramore (Seg 2)",
+        inst = 0,
+        services = { { serviceId = "boat-menethil-theramore", side = "a", badge = "[2] " } },
+        pts = { {-3906.7, -608.1}, {-3858.3, -579.4}, {-3847.6, -597.8}, {-3897.1, -626.3} },
+    },
+    {
+        name = "Menethil [2] Theramore (Seg 3)",
+        inst = 0,
+        services = { { serviceId = "boat-menethil-theramore", side = "a", badge = "[2] " } },
+        pts = { {-3904.9, -606.6}, {-3907.3, -602.2}, {-3887.4, -590.7}, {-3884.5, -596.1} },
+    },
+    {
+        name = "Menethil Harbor (Main Pier)",
+        inst = 0,
+        services = {
+            { serviceId = "boat-menethil-southshore", side = "a", badge = "[1] " },
+            { serviceId = "boat-menethil-theramore",  side = "a", badge = "[2] " },
+        },
+        pts = { {-3722.3, -696.8}, {-3710.2, -713.8}, {-3827.9, -784.8}, {-3836.7, -766.5} },
+    },
+    {
+        name = "Theramore Isle (Seg 1)",
+        inst = 1,
+        services = { { serviceId = "boat-menethil-theramore", side = "b" } },
+        pts = { {-3955.1, -4744.2}, {-3934.7, -4722.7}, {-3919.8, -4738.2}, {-3940.3, -4759.3} },
+    },
+    {
+        name = "Theramore Isle (Seg 2)",
+        inst = 1,
+        services = { { serviceId = "boat-menethil-theramore", side = "b" } },
+        pts = { {-3940.3, -4759.3}, {-3954.0, -4775.9}, {-4052.5, -4679.3}, {-4037.8, -4664.2} },
+    },
+    {
+        name = "Theramore Isle (Seg 3)",
+        inst = 1,
+        services = { { serviceId = "boat-menethil-theramore", side = "b" } },
+        pts = { {-3994.5, -4733.9}, {-3999.2, -4738.1}, {-4015.0, -4723.6}, {-4010.2, -4718.6} },
+    },
+    {
+        name = "Theramore Isle (Seg 4)",
+        inst = 1,
+        services = { { serviceId = "boat-menethil-theramore", side = "b" } },
+        pts = { {-3997.9, -4705.2}, {-3892.8, -4595.4}, {-3877.1, -4610.1}, {-3981.5, -4719.9} },
+    },
+    {
+        name = "Southshore",
+        inst = 0,
+        services = { { serviceId = "boat-southshore-auberdine", side = "a" } },
+        pts = { {-1090.3, -541.6}, {-972.0, -533.5}, {-970.4, -551.1}, {-1088.7, -562.7} },
+    },
+    {
+        name = "Valanaar Skydocks (Dalaran)",
+        inst = 2991,
+        services = { { serviceId = "airship-zephras-dalaran", side = "a" } },
+        pts = { {1951.9, 631.8}, {1961.2, 615.9}, {1864.3, 561.0}, {1855.7, 576.6} },
+    },
+    {
+        name = "Valanaar Skydocks (Mulgore)",
+        inst = 2991,
+        services = { { serviceId = "airship-zephras-mulgore", side = "a" } },
+        pts = { {2004.6, 985.4}, {1957.2, 1001.2}, {1962.8, 1018.6}, {2010.9, 1001.8} },
+    },
+    {
+        name = "Dalaran Airship Dock (Seg 1)",
+        inst = 0,
+        services = { { serviceId = "airship-zephras-dalaran", side = "b" } },
+        pts = { {535.3, 419.9}, {481.1, 391.5}, {468.4, 430.4}, {528.8, 440.3} },
+    },
+    {
+        name = "Dalaran Airship Dock (Seg 2)",
+        inst = 0,
+        services = { { serviceId = "airship-zephras-dalaran", side = "b" } },
+        pts = { {528.2, 439.7}, {462.1, 473.6}, {468.1, 430.4}, {501.8, 429.6} },
+    },
+    {
+        name = "Dalaran Airship Dock (Seg 3)",
+        inst = 0,
+        services = { { serviceId = "airship-zephras-dalaran", side = "b" } },
+        pts = { {534.3, 420.0}, {503.8, 356.0}, {480.6, 391.4}, {507.6, 412.1} },
+    },
+    {
+        name = "Mulgore Airship Dock (Skywatcher Plateau)",
+        inst = 1,
+        ordered = true,
+        services = { { serviceId = "airship-zephras-mulgore", side = "b" } },
+        pts = { {-795.4, 374.4}, {-750.2, 405.7}, {-741.8, 393.6}, {-786.2, 361.8} },
+    },
+    {
+        name = "Ratchet",
+        inst = 1,
+        ordered = true,
+        services = { { serviceId = "boat-bootybay-ratchet", side = "b" } },
+        pts = { {-955.0, -3762.5}, {-990.6, -3821.1}, {-982.0, -3827.1}, {-989.7, -3836.2}, {-1007.1, -3824.4}, {-963.8, -3756.1} },
+    },
+    {
+        name = "Booty Bay",
+        inst = 0,
+        ordered = true,
+        services = { { serviceId = "boat-bootybay-ratchet", side = "a" } },
+        pts = { {-14293.3, 513.4}, {-14309.9, 519.6}, {-14293.1, 563.7}, {-14281.7, 571.1}, {-14277.0, 569.8}, {-14274.3, 556.0} },
+    },
+    {
+        name = "Steamwheedle Port",
+        inst = 1,
+        ordered = true,
+        services = { { serviceId = "boat-tanaris-powderfuse", side = "a" } },
+        pts = { {-6949.1, -4845.0}, {-6950.4, -4865.4}, {-6979.4, -4864.8}, {-6981.1, -4882.1}, {-6941.8, -4885.5}, {-6943.8, -4936.2}, {-6924.5, -4937.1}, {-6920.9, -4886.6}, {-6904.8, -4886.5}, {-6903.0, -4869.3}, {-6931.2, -4866.1}, {-6930.0, -4846.2} },
+    },
+    {
+        name = "Powderfuse Port",
+        inst = 0,
+        ordered = true,
+        services = { { serviceId = "boat-tanaris-powderfuse", side = "b" } },
+        pts = { {-8231.3, -5785.6}, {-8217.9, -5759.1}, {-8254.2, -5737.7}, {-8247.0, -5725.5}, {-8209.2, -5746.6}, {-8195.0, -5718.8}, {-8184.1, -5724.7}, {-8221.4, -5791.1} },
+    },
+    {
+        name = "Orgrimmar [1] Undercity",
+        inst = 1,
+        ordered = true,
+        services = { { serviceId = "zeppelin-orgrimmar-undercity", side = "a", badge = "[1] " } },
+        pts = { {1336.3, -4656.4}, {1319.1, -4661.8}, {1319.0, -4636.4}, {1336.9, -4644.9} },
+    },
+    {
+        name = "Orgrimmar [2] Grom'gol",
+        inst = 1,
+        ordered = true,
+        services = { { serviceId = "zeppelin-orgrimmar-gromgol", side = "a", badge = "[2] " } },
+        pts = { {1345.9, -4642.1}, {1356.8, -4628.5}, {1372.5, -4648.3}, {1353.0, -4651.7} },
+    },
+    {
+        name = "Orgrimmar Tower (Center)",
+        inst = 1,
+        ordered = true,
+        services = {
+            { serviceId = "zeppelin-orgrimmar-undercity", side = "a", badge = "[1] " },
+            { serviceId = "zeppelin-orgrimmar-gromgol",   side = "a", badge = "[2] " },
+        },
+        pts = { {1345.7, -4642.6}, {1352.4, -4651.7}, {1346.7, -4658.7}, {1336.9, -4656.5}, {1337.4, -4645.5} },
+    },
+    {
+        name = "Undercity [1] Orgrimmar",
+        inst = 0,
+        ordered = true,
+        services = { { serviceId = "zeppelin-orgrimmar-undercity", side = "b", badge = "[1] " } },
+        pts = { {2072.1, 290.1}, {2069.9, 281.1}, {2068.7, 280.7}, {2067.7, 274.2}, {2061.3, 275.4}, {2063.0, 281.9}, {2061.6, 282.6}, {2063.0, 291.7} },
+    },
+    {
+        name = "Undercity [2] Grom'gol",
+        inst = 0,
+        ordered = true,
+        services = { { serviceId = "zeppelin-undercity-gromgol", side = "a", badge = "[2] " } },
+        pts = { {2063.8, 249.7}, {2055.3, 251.6}, {2051.6, 237.3}, {2061.5, 234.8} },
+    },
+    {
+        name = "Undercity Tower (Center)",
+        inst = 0,
+        ordered = true,
+        services = {
+            { serviceId = "zeppelin-orgrimmar-undercity", side = "b", badge = "[1] " },
+            { serviceId = "zeppelin-undercity-gromgol",   side = "a", badge = "[2] " },
+        },
+        pts = { {2067.0, 273.9}, {2061.4, 275.2}, {2057.1, 274.5}, {2053.0, 272.0}, {2050.4, 266.7}, {2051.5, 258.8}, {2053.0, 255.1}, {2057.9, 251.2}, {2062.7, 250.5}, {2071.1, 255.1}, {2075.9, 265.4}, {2074.2, 270.0}, {2066.8, 275.2} },
+    },
+    {
+        name = "Grom'gol [1] Orgrimmar",
+        inst = 0,
+        ordered = true,
+        services = { { serviceId = "zeppelin-orgrimmar-gromgol", side = "b", badge = "[1] " } },
+        pts = { {-12432.9, 215.7}, {-12443.2, 232.6}, {-12457.6, 212.2}, {-12440.6, 206.8} },
+    },
+    {
+        name = "Grom'gol [2] Undercity",
+        inst = 0,
+        ordered = true,
+        services = { { serviceId = "zeppelin-undercity-gromgol", side = "b", badge = "[2] " } },
+        pts = { {-12405.8, 193.3}, {-12423.9, 200.9}, {-12424.3, 212.4}, {-12407.7, 218.3} },
+    },
+    {
+        name = "Grom'gol Tower (Center)",
+        inst = 0,
+        ordered = true,
+        services = {
+            { serviceId = "zeppelin-orgrimmar-gromgol", side = "b", badge = "[1] " },
+            { serviceId = "zeppelin-undercity-gromgol", side = "b", badge = "[2] " },
+        },
+        pts = { {-12424.5, 212.6}, {-12424.2, 201.3}, {-12433.0, 198.9}, {-12439.9, 206.3}, {-12433.2, 214.9}, {-12424.5, 212.6} },
+    },
+}
+
+-- Sort legacy 4-point convex quads counter-clockwise; preserve exact perimeter order for N-point (ordered = true) polygons!
+local function PreparePierZones()
+    for _, zone in ipairs(PIER_ZONES) do
+        local pts = zone.pts
+        if pts and #pts >= 3 and not zone.ordered then
+            local cx, cy = 0, 0
+            for i = 1, #pts do cx = cx + pts[i][1]; cy = cy + pts[i][2] end
+            cx, cy = cx / #pts, cy / #pts
+            table.sort(pts, function(a, b)
+                return math.atan2(a[2] - cy, a[1] - cx) < math.atan2(b[2] - cy, b[1] - cx)
+            end)
+        end
+    end
+end
+PreparePierZones()
+
+local function PointInPolygon(px, py, pts)
+    local inside = false
+    local j = #pts
+    for i = 1, #pts do
+        local xi, yi = pts[i][1], pts[i][2]
+        local xj, yj = pts[j][1], pts[j][2]
+        if ((yi > py) ~= (yj > py)) and (px < (xj - xi) * (py - yi) / ((yj - yi) + 1e-9) + xi) then
+            inside = not inside
+        end
+        j = i
+    end
+    return inside
+end
+
+local function HasExplicitPierZone(serviceId, side)
+    for _, z in ipairs(PIER_ZONES) do
+        for _, srv in ipairs(z.services or {}) do
+            if srv.serviceId == serviceId and srv.side == side then return true end
+        end
+    end
+    return false
+end
+
+local function FindDockEntry(serviceId, side)
+    for _, d in ipairs(docks) do
+        if d.serviceId == serviceId and d.side == side then return d end
+    end
+    return nil
+end
+
+function TransitManager:GetDocksAtPlayer(maxDistance)
     maxDistance = maxDistance or DOCK_DETECTION_RADIUS
 
     local ux, uy, uz, uinst
@@ -433,46 +761,92 @@ function TransitManager:GetDockNearPlayer(maxDistance)
     local zone = (GetRealZoneText and GetRealZoneText()) or ""
     local isInsideTram = (uinst == 369) or (IsInInstance and IsInInstance() and (string.find(zone, "Deeprun") or string.find(zone, "Mélységi")))
 
-    -- Deeprun Tram: platforms are ONLY active when physically inside instance 369!
-    -- Polestar TravelData verified: uy ≈ 2500 (>= 1250) is Stormwind (side "a"), uy ≈ 20 (< 1250) is Ironforge (side "b")!
+    -- Deeprun Tram: exact Voyager platform threshold (ux <= 42.5, not in tunnel 75 < uy < 2435)
     if isInsideTram then
-        if uy then
-            -- If player is in the tunnel between stations (75 < uy < 2435), they are RIDING, NOT waiting at platform!
-            if uy > 75 and uy < 2435 then
+        if ux and uy then
+            if ux > 42.5 or (uy > 75 and uy < 2435) then
                 return nil
             end
             local side = (uy >= 1250) and "a" or "b"
-            for _, d in ipairs(docks) do
-                if d.kind == "tram" and d.side == side then
-                    return d, 10
-                end
-            end
+            return { {
+                serviceId = "tram-stormwind-ironforge", kind = "tram", side = side,
+                stationName = (side == "a") and "Stormwind" or "Ironforge",
+                destinationName = (side == "a") and "Ironforge" or "Stormwind",
+                waitSec = 59, rideSec = 74, isPierZone = true, badgePrefix = "",
+            } }
         end
         return nil
     end
 
-    -- Check world docks using exact 3D world coordinates (ux, uy, uinst)
-    if ux and uy and uinst ~= nil then
-        local bestDock = nil
-        local bestDistSq = 999999
-        local maxDistSq = maxDistance * maxDistance
-        for _, d in ipairs(docks) do
-            if d.kind ~= "tram" and d.continent == uinst and d.wx and d.wy then
-                local dx = ux - d.wx
-                local dy = uy - d.wy
-                local distSq = dx * dx + dy * dy
-                if distSq <= maxDistSq and distSq < bestDistSq then
-                    bestDistSq = distSq
-                    bestDock = d
+    if not ux or not uy or uinst == nil then return nil end
+    if IsSwimming and IsSwimming() then return nil end
+
+    -- 1. Precision N-point pier polygon check (supports multi-boat piers like Auberdine / Menethil / Zeppelin Towers)
+    for _, z in ipairs(PIER_ZONES) do
+        if z.inst == uinst and PointInPolygon(ux, uy, z.pts) then
+            local list = {}
+            for _, srv in ipairs(z.services or {}) do
+                local d = FindDockEntry(srv.serviceId, srv.side)
+                if d then
+                    local pierGroup = string.gsub(z.name or "", "%s*%(Seg%s+%d+%)$", "")
+                    list[#list + 1] = {
+                        serviceId = d.serviceId, kind = d.kind, side = d.side,
+                        stationName = d.stationName, destinationName = d.destinationName,
+                        waitSec = d.waitSec, rideSec = d.rideSec,
+                        circuit = d.circuit, nextLeg = d.nextLeg,
+                        isPierZone = true, badgePrefix = srv.badge or "",
+                        pierZoneName = pierGroup,
+                    }
                 end
             end
-        end
-        if bestDock then
-            return bestDock, math.sqrt(bestDistSq)
+            if #list > 0 then return list end
         end
     end
 
+    -- 2. Docked vessel deck check for explicit pier zones (36 yd moored boarding deck)
+    for _, d in ipairs(docks) do
+        if d.kind ~= "tram" and d.continent == uinst and d.wx and d.wy and HasExplicitPierZone(d.serviceId, d.side) then
+            local dx, dy = ux - d.wx, uy - d.wy
+            if (dx * dx + dy * dy) <= (36 * 36) then
+                local arrSec, _, isTimed = self:GetNextArrival(d.kind, d.serviceId, d.side)
+                if isTimed and arrSec == 0 then
+                    d.isPierZone = true
+                    d.badgePrefix = ""
+                    return { d }
+                end
+            end
+        end
+    end
+
+    -- 3. Fallback radius check ONLY for docks without an explicit pier polygon
+    local bestDock = nil
+    local bestDistSq = maxDistance * maxDistance
+    for _, d in ipairs(docks) do
+        if d.kind ~= "tram" and d.continent == uinst and d.wx and d.wy and not HasExplicitPierZone(d.serviceId, d.side) then
+            local dx = ux - d.wx
+            local dy = uy - d.wy
+            local distSq = dx * dx + dy * dy
+            if distSq <= bestDistSq then
+                bestDistSq = distSq
+                bestDock = d
+            end
+        end
+    end
+    if bestDock then
+        bestDock.isPierZone = false
+        bestDock.badgePrefix = ""
+        return { bestDock }
+    end
+
     return nil
+end
+
+function TransitManager:GetDockNearPlayer(maxDistance)
+    local list = self:GetDocksAtPlayer(maxDistance)
+    if list and list[1] then
+        return list[1], 0
+    end
+    return nil, nil
 end
 
 -- ============================================================================
@@ -1573,111 +1947,107 @@ function TransitManager:CheckPlatformWait()
         return false
     end
 
-    local dock, dist = self:GetDockNearPlayer(38)
-    if not dock then
-        -- Player stepped away from dock; reset alert memory for future visits
+    local dockList = self:GetDocksAtPlayer(38)
+    if not dockList or #dockList == 0 then
         if self.lastDockAlert and next(self.lastDockAlert) then
             for k in pairs(self.lastDockAlert) do
                 self.lastDockAlert[k] = nil
             end
         end
-        if self.justArrivedStation and dist and dist > 75 then
-            self.justArrivedStation = nil
-        end
+        self.justArrivedStation = nil
         return false
     end
 
-    -- Disembarkation protection: do NOT alert for the station we just stepped off from!
-    if self.justArrivedStation and dock.stationName and string.lower(self.justArrivedStation) == string.lower(dock.stationName) then
-        return false
-    end
-
-    -- Opportunistically refresh any >= 30m stale sightings when approaching a dock (15m cooldown + echo-suppressed replies)
+    -- Opportunistically refresh any >= 30m stale sightings when approaching a dock
     self:RefreshStaleSightings()
 
-    local arrIn, depIn, isTimed, bestRouteId = self:GetNextArrival(dock.kind, dock.serviceId, dock.side)
-
-    -- CRITICAL FIX: If transport is NOT timed (no recent sighting), DO NOT show HUD or spam chat!
-    if not isTimed then
-        return false
-    end
-
-    -- If transport is arriving in more than 50 seconds (80s for Deeprun Tram), do not show screen-blocking HUD yet
-    local maxShowWait = (dock.kind == "tram") and 80 or 50
-    if arrIn and arrIn > 0 and arrIn > maxShowWait then
-        return false
-    end
-
     local L = GLF.L or {}
-    local kindName = (dock.kind == "tram") and (L["TRAVEL_KIND_DEEPRUN_TRAM"] or "Deeprun Tram") or ((dock.kind == "zeppelin") and (L["TRAVEL_KIND_ZEPPELIN"] or "Zeppelin") or (L["TRAVEL_KIND_BOAT"] or "Boat"))
-    local destName = dock.destinationName or (L["TRAVEL_DESTINATION_DEFAULT"] or "Destination")
-    local trackLabel = ""
-    if dock.kind == "tram" then
-        if bestRouteId == "tram-176080" then
-            trackLabel = L["TRAVEL_TRACK_1_PAREN"] or " (Track 1)"
-        elseif bestRouteId == "tram-176082" then
-            trackLabel = L["TRAVEL_TRACK_2_PAREN"] or " (Track 2)"
-        end
-    end
+    local barItems = {}
+    local nowTime = GetTime()
 
-    local title = string.format("%s -> %s%s", kindName, destName, trackLabel)
-    local caption, remainingSec, totalWait
-    local isBoarding = false
+    for _, dock in ipairs(dockList) do
+        local skipJustArrived = (#dockList == 1) and self.justArrivedStation and dock.stationName
+            and (string.lower(self.justArrivedStation) == string.lower(dock.stationName))
+        if not skipJustArrived then
+            local arrIn, depIn, isTimed, bestRouteId = self:GetNextArrival(dock.kind, dock.serviceId, dock.side)
+            local maxShowWait = (dock.kind == "tram") and 80 or 50
+            local withinShowWindow = dock.isPierZone or (isTimed and (arrIn == 0 or (arrIn and arrIn <= maxShowWait)))
+            if withinShowWindow and isTimed then
+                local kindName = (dock.kind == "tram") and (L["TRAVEL_KIND_DEEPRUN_TRAM"] or "Deeprun Tram")
+                    or ((dock.kind == "zeppelin") and (L["TRAVEL_KIND_ZEPPELIN"] or "Zeppelin")
+                    or ((dock.kind == "airship") and (L["TRAVEL_KIND_AIRSHIP"] or "Airship") or (L["TRAVEL_KIND_BOAT"] or "Boat")))
+                local destName = dock.destinationName or (L["TRAVEL_DESTINATION_DEFAULT"] or "Destination")
+                local trackLabel = ""
+                if dock.kind == "tram" then
+                    if bestRouteId == "tram-176080" then
+                        trackLabel = L["TRAVEL_TRACK_1_PAREN"] or " (Track 1)"
+                    elseif bestRouteId == "tram-176082" then
+                        trackLabel = L["TRAVEL_TRACK_2_PAREN"] or " (Track 2)"
+                    end
+                end
 
-    if arrIn == 0 then
-        isBoarding = true
-        remainingSec = depIn or 13
-        totalWait = math.max(remainingSec, (dock.kind == "tram" and 13 or 60))
-        caption = string.format(L["TRAVEL_BOARDING_FMT"] or "Boarding! Departs in: %s", FormatTime(remainingSec))
-    else
-        remainingSec = arrIn or 45
-        local defaultWait = (dock.kind == "tram") and 59 or (dock.waitSec or 134)
-        totalWait = math.max(remainingSec, defaultWait)
-        caption = string.format(L["TRAVEL_ARRIVES_IN_FMT"] or "Arrives in: %s", FormatTime(remainingSec))
-    end
+                local isBoarding = (arrIn == 0)
+                local remainingSec = isBoarding and (depIn or 13) or (arrIn or 45)
+                local defaultWait = (dock.kind == "tram") and 59 or (dock.waitSec or 134)
+                local totalWait = isBoarding and math.max(remainingSec, (dock.kind == "tram" and 13 or 60)) or math.max(remainingSec, defaultWait)
+                local caption = isBoarding
+                    and string.format(L["TRAVEL_BOARDING_FMT"] or "Boarding! Departs in: %s", FormatTime(remainingSec))
+                    or string.format(L["TRAVEL_ARRIVES_IN_FMT"] or "Arrives in: %s", FormatTime(remainingSec))
 
-    local subPillText = nil
-    local subPillBorder = nil
-    if dock.kind == "tram" and (not GLF.db or not GLF.db.settings or GLF.db.settings.tramPlatformPill ~= false) and UnitPosition then
-        local okP, px, py, _, pInst = pcall(UnitPosition, "player")
-        if okP and pInst == 369 and px then
-            local myTrack = (px >= -20.4) and 1 or 2
-            local nextTrack = (bestRouteId == "tram-176080") and 1 or ((bestRouteId == "tram-176082") and 2 or nil)
-            local stName = dock.stationName or ((dock.side == "a") and "Stormwind" or "Ironforge")
-            if not nextTrack or myTrack == nextTrack then
-                subPillText = string.format("|cff38D975" .. (L["TRAVEL_TRAM_PLATFORM_OK_FMT"] or "You are at Track %d (%s -> %s)") .. "|r", myTrack, stName, destName)
-                subPillBorder = { 0.22, 0.92, 0.52, 0.80 }
-            else
-                subPillText = string.format("|cffF56565" .. (L["TRAVEL_TRAM_PLATFORM_SWAP_FMT"] or "You are at Track %d (%s) — Next train on Track %d!") .. "|r", myTrack, stName, nextTrack)
-                subPillBorder = { 0.96, 0.30, 0.30, 0.85 }
+                local subPillText, subPillBorder = nil, nil
+                if dock.kind == "tram" and (not GLF.db or not GLF.db.settings or GLF.db.settings.tramPlatformPill ~= false) and UnitPosition then
+                    local okP, px, _, _, pInst = pcall(UnitPosition, "player")
+                    if okP and pInst == 369 and px then
+                        local myTrack = (px >= -20.4) and 1 or 2
+                        local nextTrack = (bestRouteId == "tram-176080") and 1 or ((bestRouteId == "tram-176082") and 2 or nil)
+                        local stName = dock.stationName or ((dock.side == "a") and "Stormwind" or "Ironforge")
+                        if not nextTrack or myTrack == nextTrack then
+                            subPillText = string.format("|cff38D975" .. (L["TRAVEL_TRAM_PLATFORM_OK_FMT"] or "You are at Track %d (%s -> %s)") .. "|r", myTrack, stName, destName)
+                            subPillBorder = { 0.22, 0.92, 0.52, 0.80 }
+                        else
+                            subPillText = string.format("|cffF56565" .. (L["TRAVEL_TRAM_PLATFORM_SWAP_FMT"] or "You are at Track %d (%s) — Next train on Track %d!") .. "|r", myTrack, stName, nextTrack)
+                            subPillBorder = { 0.96, 0.30, 0.30, 0.85 }
+                        end
+                    end
+                end
+
+                local prefix = (dock.badgePrefix and dock.badgePrefix ~= "") and ("|cffE5B842" .. dock.badgePrefix .. "|r") or ""
+                local nextLegTag = (dock.circuit and dock.nextLeg) and (" |cffA0AEC0(-> " .. dock.nextLeg .. ")|r") or ""
+                barItems[#barItems + 1] = {
+                    kind = dock.kind or "boat",
+                    title = string.format("%s%s -> %s%s%s", prefix, kindName, destName, trackLabel, nextLegTag),
+                    caption = caption,
+                    remainingSec = remainingSec,
+                    totalDuration = totalWait,
+                    isWait = true,
+                    isTimed = true,
+                    isBoarding = isBoarding,
+                    isRiding = false,
+                    subPillText = subPillText,
+                    subPillBorder = subPillBorder,
+                }
+
+                local visitKey = tostring(dock.serviceId) .. ":" .. tostring(dock.side)
+                self.lastDockAlert = self.lastDockAlert or {}
+                if (remainingSec <= 30 or isBoarding) and (not self.lastDockAlert[visitKey] or (nowTime - self.lastDockAlert[visitKey] > 180)) then
+                    self.lastDockAlert[visitKey] = nowTime
+                    local alertMsg = string.format("|cffE5B842[Travel]|r %s%s (%s): %s", kindName, trackLabel, dock.stationName or (L["TRAVEL_PLATFORM_DEFAULT"] or "Platform"), caption)
+                    GLF:Print(alertMsg)
+                end
             end
         end
     end
 
-    if (not GLF.db or not GLF.db.settings or GLF.db.settings.enableFlightHUD ~= false) and GLF.UI and GLF.UI.UpdateTravelHUD then
-        GLF.UI:UpdateTravelHUD({
-            kind = dock.kind or "tram",
-            title = title,
-            caption = caption,
-            remainingSec = remainingSec,
-            totalDuration = totalWait,
-            isWait = true,
-            isTimed = true,
-            isBoarding = isBoarding,
-            isEstimate = false,
-            subPillText = subPillText,
-            subPillBorder = subPillBorder,
-        })
+    if #barItems == 0 then
+        return false
     end
 
-    -- Send a polite one-line alert to chat once per dock visit, ONLY when arriving soon (<= 30s) or boarding!
-    local nowTime = GetTime()
-    local visitKey = tostring(dock.serviceId) .. ":" .. tostring(dock.side)
-    self.lastDockAlert = self.lastDockAlert or {}
-    if (remainingSec <= 30 or isBoarding) and (not self.lastDockAlert[visitKey] or (nowTime - self.lastDockAlert[visitKey] > 180)) then
-        self.lastDockAlert[visitKey] = nowTime
-        local alertMsg = string.format("|cffE5B842[Travel]|r %s%s (%s): %s", kindName, trackLabel, dock.stationName or (L["TRAVEL_PLATFORM_DEFAULT"] or "Platform"), caption)
-        GLF:Print(alertMsg)
+    if (not GLF.db or not GLF.db.settings or GLF.db.settings.enableFlightHUD ~= false) and GLF.UI then
+        if GLF.UI.UpdateMultiTravelHUD then
+            GLF.UI:UpdateMultiTravelHUD(barItems)
+        elseif GLF.UI.UpdateTravelHUD then
+            GLF.UI:UpdateTravelHUD(barItems[1])
+        end
     end
 
     return true

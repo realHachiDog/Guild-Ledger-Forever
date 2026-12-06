@@ -456,7 +456,8 @@ local categories = {
     bankCanvas:SetPoint("BOTTOMRIGHT", bankContainer, "BOTTOMRIGHT", 0, 0)
     self.bankCanvas = bankCanvas
 
-    f:SetScript("OnSizeChanged", function()
+    f:SetScript("OnSizeChanged", function(frame)
+        if not frame:IsShown() or (GLF.UI and GLF.UI._isResizing) then return end
         self:UpdateColumnWidths()
         if self.selectedSubTab == "BANK" then
             self:RenderRemoteBank()

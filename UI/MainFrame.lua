@@ -83,6 +83,251 @@ function GLF.UI:CreateMainFrame()
     updateTab:Hide()
     f.updateTab = updateTab
 
+    -- ========================================================================
+    -- GPU-Accelerated Winter Snowfall & Accumulating 1px Snowdrift (Dec 1 - Jan 31)
+    -- 0 Lua OnUpdate! Runs purely on WoW's C++ GPU AnimationGroup engine.
+    -- ========================================================================
+    do
+        local STRIP_H = 96
+        local FLAKE_COUNT = 48
+        local SIDE_COUNT = 14
+        local SNOW_COLORS = {
+            { 0.92, 0.97, 1.00, 0.82 },
+            { 0.72, 0.88, 1.00, 0.68 },
+            { 1.00, 1.00, 1.00, 0.78 },
+        }
+
+        local snowStrip = CreateFrame("Frame", nil, f)
+        snowStrip:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 1, -1)
+        snowStrip:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -1, -1)
+        snowStrip:SetHeight(STRIP_H)
+        snowStrip:SetClipsChildren(true)
+        snowStrip:EnableMouse(false)
+
+        local sideL = CreateFrame("Frame", nil, f)
+        sideL:SetPoint("TOPRIGHT", f, "TOPLEFT", 2, STRIP_H)
+        sideL:SetSize(54, STRIP_H + 220)
+        sideL:SetClipsChildren(true)
+        sideL:EnableMouse(false)
+
+        local sideR = CreateFrame("Frame", nil, f)
+        sideR:SetPoint("TOPLEFT", f, "TOPRIGHT", -2, STRIP_H)
+        sideR:SetSize(54, STRIP_H + 220)
+        sideR:SetClipsChildren(true)
+        sideR:EnableMouse(false)
+
+        local snowDrift = CreateFrame("Frame", nil, snowStrip)
+        snowDrift:SetPoint("BOTTOMLEFT", snowStrip, "BOTTOMLEFT", 0, 0)
+        snowDrift:SetPoint("BOTTOMRIGHT", snowStrip, "BOTTOMRIGHT", 0, 0)
+        snowDrift:SetHeight(16)
+        snowDrift:SetClipsChildren(true)
+        snowDrift:EnableMouse(false)
+
+        local snowCols, snowHeights = {}, {}
+        local snowBinCount, snowStripW = 0, savedW
+        local flakes, sideFlakes = {}, {}
+
+        local function IsWinterSeason()
+            local st = GLF.db and GLF.db.settings
+            if st and st.seasonalEffects == false then
+                return false
+            end
+            local mode = (st and st.seasonalThemeMode) or "auto"
+            if mode == "off" then return false end
+            if mode == "winter" then return true end
+            if not date then return false end
+            local t = date("*t")
+            return t and (t.month == 12 or t.month == 1)
+        end
+
+        local function IsSnowDriftEnabled()
+            local st = GLF.db and GLF.db.settings
+            return not (st and st.seasonalSnowDrift == false)
+        end
+
+        local function GetSnowCap(b)
+            local edgeDist = math.min(b - 1, snowBinCount - b)
+            local taperBins = 26
+            local taper = 1.0
+            if edgeDist < taperBins then
+                taper = math.sin((edgeDist / taperBins) * (math.pi * 0.5))
+            end
+            local baseCap = 8.5 + math.sin(b * 0.035) * 2.2 + math.cos(b * 0.017) * 1.4
+            return baseCap * taper
+        end
+
+        local function UpdateSnowCol(idx)
+            local col = snowCols[idx]
+            if not col then return end
+            local h = snowHeights[idx] or 0
+            if h <= 0.15 then
+                col:Hide()
+                return
+            end
+            col:SetHeight(h)
+            local alpha = math.min(0.95, 0.55 + (h / 10.0) * 0.40)
+            col:SetVertexColor(0.93, 0.97, 1.00, alpha)
+            col:Show()
+        end
+
+        local function DepositSnowAtX(landX)
+            if not snowDrift:IsShown() or snowBinCount <= 0 or snowStripW <= 0 then return end
+            local idx = math.floor((landX / snowStripW) * snowBinCount) + 1
+            idx = math.max(1, math.min(snowBinCount, idx))
+            local radius = 26
+            for offset = -radius, radius do
+                local b = idx + offset
+                if b >= 1 and b <= snowBinCount then
+                    local t = offset / radius
+                    local w = 0.55 * math.exp(-3.2 * t * t)
+                    local nh = math.min(GetSnowCap(b), (snowHeights[b] or 0) + w)
+                    if nh ~= snowHeights[b] then
+                        snowHeights[b] = nh
+                        UpdateSnowCol(b)
+                    end
+                end
+            end
+            local lo = math.max(2, idx - radius)
+            local hi = math.min(snowBinCount - 1, idx + radius)
+            for b = lo, hi do
+                local avg = ((snowHeights[b - 1] or 0) + (snowHeights[b] or 0) * 2 + (snowHeights[b + 1] or 0)) * 0.25
+                snowHeights[b] = math.min(GetSnowCap(b), avg)
+                UpdateSnowCol(b)
+            end
+        end
+
+        local function InitSnowDrift(stripW, resetHeights)
+            snowStripW = stripW
+            local count = math.max(400, math.ceil(stripW))
+            snowBinCount = count
+            for i = 1, #snowCols do snowCols[i]:Hide() end
+            for i = 1, count do
+                local col = snowCols[i]
+                if not col then
+                    col = snowDrift:CreateTexture(nil, "ARTWORK")
+                    col:SetTexture("Interface\\Buttons\\WHITE8x8")
+                    if col.SetSnapToPixelGrid then col:SetSnapToPixelGrid(true) end
+                    if col.SetTexelSnappingBias then col:SetTexelSnappingBias(0) end
+                    snowCols[i] = col
+                end
+                col:ClearAllPoints()
+                col:SetPoint("BOTTOMLEFT", snowDrift, "BOTTOMLEFT", i - 1, 0)
+                col:SetWidth(1)
+                if resetHeights then snowHeights[i] = 0 end
+                UpdateSnowCol(i)
+            end
+            snowDrift:Show()
+        end
+
+        local function StopWinterSnow()
+            for i = 1, #flakes do if flakes[i].ag then flakes[i].ag:Stop() end end
+            for i = 1, #sideFlakes do if sideFlakes[i].ag then sideFlakes[i].ag:Stop() end end
+        end
+
+        local function StartWinterSnow(resetDrift)
+            StopWinterSnow()
+            if not IsWinterSeason() then
+                snowStrip:Hide(); sideL:Hide(); sideR:Hide(); snowDrift:Hide()
+                return
+            end
+            snowStrip:Show(); sideL:Show(); sideR:Show()
+            local stripW = math.max(900, (f:GetWidth() or savedW) - 2)
+            if IsSnowDriftEnabled() then
+                InitSnowDrift(stripW, resetDrift ~= false)
+            else
+                snowDrift:Hide()
+            end
+
+            for i = 1, FLAKE_COUNT do
+                local p = flakes[i]
+                if not p then
+                    local tex = snowStrip:CreateTexture(nil, "OVERLAY")
+                    tex:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
+                    local ag = tex:CreateAnimationGroup()
+                    ag:SetLooping("REPEAT")
+                    local tr = ag:CreateAnimation("Translation"); tr:SetOrder(1)
+                    local aIn = ag:CreateAnimation("Alpha"); aIn:SetOrder(1); aIn:SetFromAlpha(0); aIn:SetToAlpha(1)
+                    local aOut = ag:CreateAnimation("Alpha"); aOut:SetOrder(1); aOut:SetFromAlpha(1); aOut:SetToAlpha(0)
+                    p = { tex = tex, ag = ag, tr = tr, aIn = aIn, aOut = aOut, landX = 0, dx = 0 }
+                    ag:SetScript("OnLoop", function()
+                        if not f:IsShown() then return end
+                        DepositSnowAtX(p.landX)
+                        local sw = math.max(900, (f:GetWidth() or savedW) - 2)
+                        local newX = 8 + math.random() * math.max(10, sw - 16)
+                        p.landX = math.max(4, math.min(sw - 4, newX + p.dx))
+                        p.tex:ClearAllPoints()
+                        p.tex:SetPoint("TOPLEFT", snowStrip, "TOPLEFT", newX, -2)
+                    end)
+                    flakes[i] = p
+                end
+                local xPos = 8 + ((i - 0.5) / FLAKE_COUNT) * (stripW - 16)
+                local sz = 2.5 + (((i * 23) % 11) / 10) * 2.0
+                local col = SNOW_COLORS[((i - 1) % #SNOW_COLORS) + 1]
+                local dur = 4.0 + (((i * 17) % 13) / 12) * 3.4
+                local dx = -14 + (((i * 29) % 17) / 16) * 34
+                local delay = (((i * 41) % 23) / 23) * dur
+                p.dx = dx
+                p.landX = math.max(4, math.min(stripW - 4, xPos + dx))
+                p.tex:ClearAllPoints()
+                p.tex:SetPoint("TOPLEFT", snowStrip, "TOPLEFT", xPos, -2)
+                p.tex:SetSize(sz, sz)
+                p.tex:SetBlendMode("ADD")
+                p.tex:SetVertexColor(col[1], col[2], col[3], col[4])
+                p.tex:SetAlpha(0)
+                p.tex:Show()
+                p.tr:SetOffset(dx, -(STRIP_H - 4))
+                p.tr:SetDuration(dur); p.tr:SetStartDelay(delay)
+                p.aIn:SetDuration(dur * 0.25); p.aIn:SetStartDelay(delay)
+                p.aOut:SetDuration(dur * 0.35); p.aOut:SetStartDelay(delay + dur * 0.65)
+                if f:IsShown() then p.ag:Play() end
+            end
+
+            for i = 1, SIDE_COUNT do
+                local isLeft = (i % 2 == 1)
+                local host = isLeft and sideL or sideR
+                local sp = sideFlakes[i]
+                if not sp then
+                    local tex = host:CreateTexture(nil, "OVERLAY")
+                    tex:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
+                    local ag = tex:CreateAnimationGroup()
+                    ag:SetLooping("REPEAT")
+                    local tr = ag:CreateAnimation("Translation"); tr:SetOrder(1)
+                    local aIn = ag:CreateAnimation("Alpha"); aIn:SetOrder(1); aIn:SetFromAlpha(0); aIn:SetToAlpha(1)
+                    local aOut = ag:CreateAnimation("Alpha"); aOut:SetOrder(1); aOut:SetFromAlpha(1); aOut:SetToAlpha(0)
+                    sp = { tex = tex, ag = ag, tr = tr, aIn = aIn, aOut = aOut }
+                    sideFlakes[i] = sp
+                end
+                local xPos = isLeft and (14 + (((i * 19) % 13) / 12) * 32) or (6 + (((i * 23) % 13) / 12) * 32)
+                local dx = (isLeft and -1 or 1) * (8 + (((i * 17) % 11) / 10) * 16)
+                local sz = 2.5 + (((i * 29) % 11) / 10) * 2.0
+                local col = SNOW_COLORS[((i - 1) % #SNOW_COLORS) + 1]
+                local dur = 6.2 + (((i * 13) % 11) / 10) * 3.4
+                local delay = (((i * 31) % 19) / 19) * dur
+                sp.tex:ClearAllPoints()
+                sp.tex:SetPoint("TOPLEFT", host, "TOPLEFT", xPos, -8)
+                sp.tex:SetSize(sz, sz)
+                sp.tex:SetBlendMode("ADD")
+                sp.tex:SetVertexColor(col[1], col[2], col[3], col[4] * 0.85)
+                sp.tex:SetAlpha(0)
+                sp.tex:Show()
+                sp.tr:SetOffset(dx, -260)
+                sp.tr:SetDuration(dur); sp.tr:SetStartDelay(delay)
+                sp.aIn:SetDuration(dur * 0.20); sp.aIn:SetStartDelay(delay)
+                sp.aOut:SetDuration(dur * 0.50); sp.aOut:SetStartDelay(delay + dur * 0.50)
+                if f:IsShown() then sp.ag:Play() end
+            end
+        end
+
+        f._refreshWinterSnow = function(resetDrift)
+            if f:IsShown() then
+                StartWinterSnow(resetDrift == true)
+            end
+        end
+
+        f:HookScript("OnShow", function() StartWinterSnow(true) end)
+        f:HookScript("OnHide", StopWinterSnow)
+    end
+
     local tabText = updateTab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     tabText:SetPoint("CENTER", updateTab, "CENTER", 0, 0)
     tabText:SetText("|TInterface\\Icons\\INV_Misc_Gift_01:13:13:0:0|t |cff38D975Update Available:|r |cffFFD700v" .. (GLF.version or "1.7.4") .. "|r |cff8892A0on CurseForge|r")
@@ -100,18 +345,27 @@ function GLF.UI:CreateMainFrame()
     resizeBtn:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
     resizeBtn:SetScript("OnMouseDown", function(_, button)
         if button == "LeftButton" then
+            GLF.UI._isResizing = true
             f:StartSizing("BOTTOMRIGHT")
         end
     end)
     resizeBtn:SetScript("OnMouseUp", function()
+        GLF.UI._isResizing = false
         f:StopMovingOrSizing()
         if GLF.db and GLF.db.settings then
             GLF.db.settings.windowWidth = math.floor(f:GetWidth())
             GLF.db.settings.windowHeight = math.floor(f:GetHeight())
         end
+        if f._refreshWinterSnow then f._refreshWinterSnow() end
         local active = GLF.Views[GLF.UI.activeViewId]
-        if active and active.Refresh then
-            pcall(active.Refresh, active)
+        if active then
+            if active.UpdateColumnWidths then pcall(active.UpdateColumnWidths, active) end
+            if active.UpdateResponsiveSizes then pcall(active.UpdateResponsiveSizes, active) end
+            if active.selectedSubTab == "BANK" and active.RenderRemoteBank then
+                pcall(active.RenderRemoteBank, active)
+            elseif active.Refresh then
+                pcall(active.Refresh, active)
+            end
         end
     end)
 

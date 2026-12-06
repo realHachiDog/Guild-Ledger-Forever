@@ -161,7 +161,8 @@ function RaidView:Create(parent)
     modeLockBtn:SetPoint("RIGHT", modeReadyBtn, "LEFT", -6, 0)
     self.modeLockBtn = modeLockBtn
 
-    f:SetScript("OnSizeChanged", function()
+    f:SetScript("OnSizeChanged", function(frame)
+        if not frame:IsShown() or (GLF.UI and GLF.UI._isResizing) then return end
         self:UpdateResponsiveSizes()
         self:Refresh()
     end)

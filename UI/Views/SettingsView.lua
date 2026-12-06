@@ -122,6 +122,7 @@ function SettingsView:Create(parent)
         { id = "NOTIF",  label = L["SETTINGS_TAB_NOTIF"]  or "Alerts & Audio", border = Theme.borderGold },
         { id = "SYS",    label = L["SETTINGS_TAB_SYS"]    or "System & UI",    border = Theme.borderSubtle },
         { id = "BADGES", label = L["SETTINGS_TAB_BADGES"] or "Rank Badges",    border = Theme.borderGold },
+        { id = "SEASON", label = L["SETTINGS_TAB_SEASON"] or "Seasonal",       border = Theme.borderCyan },
     }
     self.tabBtns = {}
     self.tabPanels = {}
@@ -129,11 +130,11 @@ function SettingsView:Create(parent)
 
     local prevBtn = nil
     for _, td in ipairs(tabDefs) do
-        local btn = Widgets:CreateButton(tabBar, td.label, 128, 28, function()
+        local btn = Widgets:CreateButton(tabBar, td.label, 112, 28, function()
             SettingsView:SelectTab(td.id)
         end)
         if prevBtn then
-            btn:SetPoint("LEFT", prevBtn, "RIGHT", 6, 0)
+            btn:SetPoint("LEFT", prevBtn, "RIGHT", 5, 0)
         else
             btn:SetPoint("LEFT", tabBar, "LEFT", 0, 0)
         end
@@ -318,6 +319,7 @@ function SettingsView:Create(parent)
                 totalDuration = 120,
                 startTime = GetTime(),
                 isEstimate = false,
+                isTest = true,
             })
         end
     end)
@@ -912,6 +914,78 @@ function SettingsView:Create(parent)
         end
     end)
 
+    -- ========================================================================
+    -- TAB 6: SEASONAL THEMES
+    -- ========================================================================
+    local seasonPanel = CreateFrame("Frame", nil, content)
+    seasonPanel:SetAllPoints(content)
+    self.tabPanels["SEASON"] = seasonPanel
+
+    local function RefreshLiveSeason(resetDrift)
+        if GLF.UI and GLF.UI.mainFrame and GLF.UI.mainFrame._refreshWinterSnow then
+            GLF.UI.mainFrame._refreshWinterSnow(resetDrift)
+        end
+        if GLF.UI and GLF.UI.RefreshTravelHUDSnow then
+            GLF.UI:RefreshTravelHUDSnow(resetDrift)
+        end
+    end
+
+    local seasonCard = CreateCard(
+        seasonPanel, 0,
+        "|cff66CCFF" .. (L["SETTINGS_SEC_SEASON_TITLE"] or "SEASONAL AMBIENT THEMES") .. "|r",
+        L["SETTINGS_SEC_SEASON_SUB"] or "GPU-accelerated seasonal effects above the Guild Ledger window (zero FPS impact).",
+        Theme.borderCyan
+    )
+
+    -- 1. Master Enable Toggle
+    local _, seasonEnabledToggle = AddToggleRow(
+        seasonCard,
+        L["SETTINGS_SEASON_ENABLED_TITLE"] or "Enable Seasonal Ambient Effects",
+        L["SETTINGS_SEASON_ENABLED_SUB"] or "Display seasonal particle effects above the main Guild Ledger window.",
+        L["SETTINGS_TAB_SEASON"] or "Seasonal",
+        s.seasonalEffects ~= false,
+        function(checked)
+            GetS().seasonalEffects = checked
+            RefreshLiveSeason(true)
+        end
+    )
+    self.seasonEnabledToggle = seasonEnabledToggle
+
+    -- 2. Theme Mode Dropdown
+    local rowSeasonMode = AddRow(
+        seasonCard,
+        L["SETTINGS_SEASON_MODE_TITLE"] or "Active Seasonal Theme",
+        L["SETTINGS_SEASON_MODE_SUB"] or "Choose automatic calendar dates or force a specific seasonal theme (more seasons coming soon).",
+        40
+    )
+    local seasonModeItems = {
+        { value = "auto",   text = L["SETTINGS_SEASON_MODE_AUTO"]   or "Auto (Dec 1 - Jan 31)" },
+        { value = "winter", text = L["SETTINGS_SEASON_MODE_WINTER"] or "Winter Snowfall (Always On)" },
+        { value = "off",    text = L["SETTINGS_SEASON_MODE_OFF"]    or "Disabled" },
+    }
+    local seasonModeDropdown = Widgets:CreateDropdown(rowSeasonMode, 220, 24, seasonModeItems, s.seasonalThemeMode or "auto", function(val)
+        GetS().seasonalThemeMode = val
+        RefreshLiveSeason(true)
+    end)
+    seasonModeDropdown:SetPoint("RIGHT", rowSeasonMode, "RIGHT", 0, 0)
+    self.seasonModeDropdown = seasonModeDropdown
+
+    -- 3. Accumulating Snowdrift Toggle
+    local _, seasonDriftToggle = AddToggleRow(
+        seasonCard,
+        L["SETTINGS_SEASON_DRIFT_TITLE"] or "Accumulating Snowdrift on Top Border",
+        L["SETTINGS_SEASON_DRIFT_SUB"] or "Let falling snowflakes gradually build a soft snowbank along the top edge of the window.",
+        "Snowdrift",
+        s.seasonalSnowDrift ~= false,
+        function(checked)
+            GetS().seasonalSnowDrift = checked
+            RefreshLiveSeason(true)
+        end
+    )
+    self.seasonDriftToggle = seasonDriftToggle
+
+    self.tabHeights["SEASON"] = FinalizeCard(seasonCard) + 24
+
     self:SelectTab(self.activeTab or "NAV")
     return f
 end
@@ -1075,6 +1149,11 @@ function SettingsView:Refresh()
     if self.whisperToggle then self.whisperToggle:SetChecked(s.whisperFallbackEnabled ~= false) end
     if self.legacyToggle then self.legacyToggle:SetChecked(s.dropLegacyPackets ~= false) end
     if self.debugToggle then self.debugToggle:SetChecked(s.debugMode == true) end
+
+    -- Tab 6: Seasonal Themes
+    if self.seasonEnabledToggle then self.seasonEnabledToggle:SetChecked(s.seasonalEffects ~= false) end
+    if self.seasonModeDropdown then self.seasonModeDropdown:SetValue(s.seasonalThemeMode or "auto") end
+    if self.seasonDriftToggle then self.seasonDriftToggle:SetChecked(s.seasonalSnowDrift ~= false) end
 
     self:SelectTab(self.activeTab or "NAV")
 end

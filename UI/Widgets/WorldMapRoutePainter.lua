@@ -1586,7 +1586,9 @@ local function EnsureTramMinimapOverlay()
         if elapsedAcc < 0.08 then return end
         elapsedAcc = 0
 
-        if GLF.db and GLF.db.settings and GLF.db.settings.tramMinimapTracks == false then
+        local vf = rawget(_G, "VoyagerForever")
+        local yieldToVoyager = (type(vf) == "table") and (not vf.db or not vf.db.settings or vf.db.settings.showTramMinimapTracks ~= false)
+        if yieldToVoyager or (GLF.db and GLF.db.settings and GLF.db.settings.tramMinimapTracks == false) then
             tramMMBadges.t1:Hide()
             tramMMBadges.t2:Hide()
             tramMMBadges.out1:Hide(); tramMMBadges.line1:Hide()
