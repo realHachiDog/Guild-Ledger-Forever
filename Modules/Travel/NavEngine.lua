@@ -79,7 +79,13 @@ function NavEngine:EnsureMeshForMap(inst)
     end
 
     if partAddon and not IsAddOnLoadedSafe(partAddon) then
+        -- Temporarily alias PolestarPathData -> GLF_PathData while loading binary part files
+        -- so GuildLedger_Nav never collides with Polestar's own PolestarPathData global.
+        _G.GLF_PathData = _G.GLF_PathData or {}
+        local savedPS = _G.PolestarPathData
+        _G.PolestarPathData = _G.GLF_PathData
         local loaded = LoadAddOnSafe(partAddon)
+        _G.PolestarPathData = savedPS
         if loaded and GLF and GLF.Debug then
             GLF:Debug(string.format("NavEngine: %s betöltve on-demand.", partAddon))
         end

@@ -50,7 +50,7 @@ end
 -- way once that addon loads (Routing/PathGrid.lua EnsurePart).
 local enc = C_EncodingUtil
 local decodes = type(enc) == "table" and type(enc.DecodeBase64) == "function" and type(enc.DecompressString) == "function"
-for map, D in pairs(type(PolestarPathData) == "table" and PolestarPathData or {}) do
+for map, D in pairs(type(GLF_PathData) == "table" and GLF_PathData or {}) do
 	local whole = decodes and type(D) == "table"
 	if whole and not D.part and type(D.packed) == "table" and type(D.counts) == "table" then
 		for field, want in pairs(D.counts) do
@@ -65,7 +65,7 @@ for map, D in pairs(type(PolestarPathData) == "table" and PolestarPathData or {}
 		end
 	end
 	if not whole then
-		PolestarPathData[map] = nil
+		GLF_PathData[map] = nil
 	end
 end
 

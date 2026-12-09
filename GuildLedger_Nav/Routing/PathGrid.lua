@@ -114,7 +114,59 @@ end
 -- keeps only its metadata here: its parts ship in a load-on-demand addon (D.part, Polestar_Nav_EK or
 -- Polestar_Nav_Kalimdor) that State loads the first time a search needs the map.
 local function Data(map)
-	return PolestarPathData and PolestarPathData[map]
+	return GLF_PathData and GLF_PathData[map]
+end
+
+local function isZlibBytes(s)
+	local b1, b2 = byte(s, 1, 2)
+	return b1 ~= nil and b2 ~= nil and (b1 % 16) == 8 and ((b1 * 256 + b2) % 31) == 0
+end
+
+local function safeDecompress(str, rawZlib)
+	if type(str) ~= "string" or #str == 0 then
+		return nil
+	end
+	local enc = C_EncodingUtil
+	local method = Enum and Enum.CompressionMethod and Enum.CompressionMethod.Zlib
+	if not (enc and enc.DecompressString and method) then
+		return nil
+	end
+	local tryRawFirst = rawZlib or isZlibBytes(str)
+	if tryRawFirst then
+		local ok, out = pcall(enc.DecompressString, str, method)
+		if ok and type(out) == "string" then
+			return out
+		end
+	end
+	if enc.DecodeBase64 then
+		local okB, decoded = pcall(enc.DecodeBase64, str)
+		if okB and type(decoded) == "string" and #decoded > 0 then
+			local okD, out = pcall(enc.DecompressString, decoded, method)
+			if okD and type(out) == "string" then
+				return out
+			end
+		end
+	end
+	if not tryRawFirst then
+		local ok, out = pcall(enc.DecompressString, str, method)
+		if ok and type(out) == "string" then
+			return out
+		end
+	end
+	return nil
+end
+
+local function loadPartAddon(addonName)
+	local load = C_AddOns and C_AddOns.LoadAddOn
+	if not load or not addonName then
+		return false
+	end
+	GLF_PathData = GLF_PathData or {}
+	local savedPS = _G.PolestarPathData
+	_G.PolestarPathData = GLF_PathData
+	local ok, loaded = pcall(load, addonName)
+	_G.PolestarPathData = savedPS
+	return ok and loaded and true or false
 end
 
 -- Every packed field holds the clusters its counts promise (API.lua drops a map that does not at load).
@@ -148,8 +200,13 @@ local function EnsurePart(map, D)
 		D.partTried = true
 		local load = C_AddOns and C_AddOns.LoadAddOn
 		if load then
-			pcall(load, D.part)
-		if not Whole(D) then pcall(load, "GuildLedger_Nav_EK"); pcall(load, "GuildLedger_Nav_Kalimdor"); end
+			loadPartAddon(D.part)
+			if not Whole(D) then
+				local fallback = (map == 0 and "GuildLedger_Nav_EK") or (map == 1 and "GuildLedger_Nav_Kalimdor")
+				if fallback and fallback ~= D.part then
+					loadPartAddon(fallback)
+				end
+			end
 		end
 		if not Whole(D) then
 			-- keep partial data
@@ -260,8 +317,7 @@ local function unpackField(data, field, key)
 	for i, block in ipairs(blocks) do
 		slice()
 		-- Maps format 5 may carry the zlib bytes themselves (D.blocks == "zlib") instead of base64.
-		local compressed = data.blocks == "zlib" and block or C_EncodingUtil.DecodeBase64(block)
-		raw = compressed and C_EncodingUtil.DecompressString(compressed, Enum.CompressionMethod.Zlib)
+		raw = safeDecompress(block, data.blocks == "zlib")
 		if not raw then
 			return nil
 		end
@@ -2230,8 +2286,7 @@ local cache,key,slot={}, {},0
 local function blob(t,k,parse)
  local encoded=regionPage(t,k); if not encoded then return end
  local found=cache[encoded]; if found then return found end
- local bytes=t.directory and encoded or C_EncodingUtil.DecodeBase64(encoded); if not bytes then return end
- local s=C_EncodingUtil.DecompressString(bytes,Enum.CompressionMethod.Zlib); if not s then return end
+ local s=safeDecompress(encoded,t.directory~=nil); if not s then return end
  if parse then s=parse(s) end
  slot=slot%6+1; if key[slot] then cache[key[slot]]=nil end; key[slot]=encoded; cache[encoded]=s; return s
 end
@@ -2317,7 +2372,7 @@ local function crossings(list,a,b)
  for v=floor(min(a,b))+1,math.ceil(max(a,b))-1 do list[#list+1]=(v-a)/(b-a) end
 end
 local function nativePage(map,x,y,warmOnly)
- local md=PolestarPathData and PolestarPathData[map];local pages=md and md.nativeTerrain
+ local md=GLF_PathData and GLF_PathData[map];local pages=md and md.nativeTerrain
  if not pages then return end
  local r,c=floor(512-x/chunkUnit),floor(512-y/chunkUnit)
  if r<0 or r>=1024 or c<0 or c>=1024 then return end
@@ -2348,7 +2403,7 @@ function Path.FootprintDrySight(map,x,y,z,gx,gy,gz)
  if not footprintBuild or not (C_EncodingUtil and C_EncodingUtil.DecodeBase64 and C_EncodingUtil.DecompressString and Enum and Enum.CompressionMethod) then return false end
  local r,c=floor(512-x/chunkUnit),floor(512-y/chunkUnit)
  if r<0 or r>=1024 or c<0 or c>=1024 or r~=floor(512-gx/chunkUnit) or c~=floor(512-gy/chunkUnit) then return false end
- local md=PolestarPathData and PolestarPathData[map]
+ local md=GLF_PathData and GLF_PathData[map]
  local key=(floor(r/16)*64+floor(c/16))*16+floor(r%16/4)*4+floor(c%16/4)
  local mask=md and blob(md.terminalGround,key)
  if not mask or #mask<32 then return false end
@@ -2474,7 +2529,7 @@ local function contact(a,b,x,y,z,X,Y,Z,e)
 end
 function ns.noNewTailVolume(map,from,asked,landing)
  if not (from.z and (not asked or asked.z) and landing.z) or (from.x-landing.x)^2+(from.y-landing.y)^2>64^2 then return false end
- local d=PolestarPathData and PolestarPathData[map];local bins=d and d.obstructionBounds;if not bins then return false end
+ local d=GLF_PathData and GLF_PathData[map];local bins=d and d.obstructionBounds;if not bins then return false end
  for r=floor(min(from.x,landing.x)/128),floor(max(from.x,landing.x)/128) do
   for c=floor(min(from.y,landing.y)/128),floor(max(from.y,landing.y)/128) do
    local k=(r+256)*512+c+256
@@ -2549,7 +2604,7 @@ local function detour(d,map,a,b)
  end
 end
 function ns.provenWalk(map,a,b)
- local md=PolestarPathData and PolestarPathData[map];local d=md and md.localWalk; if not d or (a.map and a.map~=map) or (b.map and b.map~=map) or (a.x-b.x)^2+(a.y-b.y)^2>256^2 then return end
+ local md=GLF_PathData and GLF_PathData[map];local d=md and md.localWalk; if not d or (a.map and a.map~=map) or (b.map and b.map~=map) or (a.x-b.x)^2+(a.y-b.y)^2>256^2 then return end
  local l,kind=strip(d.lines,map,a,b);if l then return l,kind end
  l,kind=terrain(d,map,a,b);if l then return l,kind end
  l,kind=detour(d,map,a,b);if l then return l,kind end
@@ -2558,7 +2613,7 @@ function ns.provenWalk(map,a,b)
  if ns.astraSurfaceWalk then return ns.astraSurfaceWalk(map,a,b) end
 end
 function ns.provenGround(map,x,y,warmOnly)
- local md=PolestarPathData and PolestarPathData[map];local d=md and md.localWalk;if not d then return end
+ local md=GLF_PathData and GLF_PathData[map];local d=md and md.localWalk;if not d then return end
  local ax,ay=2048-x/unit,2048-y/unit;local r,c=floor(ax),floor(ay);local h,u,v=ground(d,r,c,warmOnly);if h then return h-(ax-r)*u-(ay-c)*v end
  return ns.nativeGround(map,x,y,warmOnly)
 end
@@ -2574,8 +2629,7 @@ local function block(data,r,c)
  local text=regionPage(data,floor(r/32)*1024+floor(c/32));if not text then return end
  local v=cache[text];if v then return v end
  if not(C_EncodingUtil and C_EncodingUtil.DecodeBase64 and C_EncodingUtil.DecompressString and Enum and Enum.CompressionMethod) then unavailablePages=unavailablePages+1;return end
- local raw=data.directory and text or C_EncodingUtil.DecodeBase64(text);if not raw then unavailablePages=unavailablePages+1;return end
- v=C_EncodingUtil.DecompressString(raw,Enum.CompressionMethod.Zlib);if not v or #v==0 or #v%11~=0 then unavailablePages=unavailablePages+1;return end
+ v=safeDecompress(text,data.directory~=nil);if not v or #v==0 or #v%11~=0 then unavailablePages=unavailablePages+1;return end
  last=last%12+1;if slots[last] then cache[slots[last]]=nil end;slots[last],cache[text]=text,v;return v
 end
 local function key(r,c,layer) return (r*32768+c)*32+layer end
@@ -2662,7 +2716,7 @@ end
 local sheetMap,sheetX,sheetY,sheetZ,sheetGX,sheetGY,sheetGZ,sheetResult
 local function separateFloors(map,x,y,z,gx,gy,gz)
  if (x-gx)^2+(y-gy)^2<=.10^2 and abs(z-gz)<=.35 then return false end
- local md=PolestarPathData and PolestarPathData[map];local data=md and md.astraSurfaces
+ local md=GLF_PathData and GLF_PathData[map];local data=md and md.astraSurfaces
  if not data then return false end
  if sheetMap==data and sheetX==x and sheetY==y and sheetZ==z and sheetGX==gx and sheetGY==gy and sheetGZ==gz then return sheetResult end
  sheetMap,sheetX,sheetY,sheetZ,sheetGX,sheetGY,sheetGZ,sheetResult=data,x,y,z,gx,gy,gz,false
@@ -2693,7 +2747,7 @@ local function output(map,p) return {map=map,x=p.x,y=p.y,z=p.z,detail=true} end
 function ns.astraSurfaceWalk(map,a,b,directOnly)
  if not(a and b and a.x and a.y and b.x and b.y and a.z and b.z) or (a.map and a.map~=map) or (b.map and b.map~=map) then return end
  local dd=(b.x-a.x)^2+(b.y-a.y)^2;if dd<1e-12 or dd>128^2 then return end
- local md=PolestarPathData and PolestarPathData[map];local data=md and md.astraSurfaces;if not data then return end
+ local md=GLF_PathData and GLF_PathData[map];local data=md and md.astraSurfaces;if not data then return end
  local start,goal=locate(data,a),locate(data,b);if not start or not goal then return end
  local A={x=a.x,y=a.y,z=height(start,a),cell=start};local B={x=b.x,y=b.y,z=height(goal,b),cell=goal}
  local known={[start.id]=start,[goal.id]=goal};if chord(data,A,B,known,directOnly) then return {output(map,A),output(map,B),wet=0},'surface' end
@@ -2771,8 +2825,7 @@ function ns.Path.FinalBodyBlocked(map,x,y,z,ax,ay,limit,az)
  if not src then return false end
  if src~=hot then
   if not (C_EncodingUtil and C_EncodingUtil.DecodeBase64 and C_EncodingUtil.DecompressString and Enum and Enum.CompressionMethod) then M=nil;return true end
-  local raw=data.directory and src or C_EncodingUtil.DecodeBase64(src);if not raw then M=nil;return true end
-  local s=C_EncodingUtil.DecompressString(raw,Enum.CompressionMethod.Zlib);if not s or #s<18 or (#s-4)%14~=0 or #s>7172 then M=nil;return true end
+  local s=safeDecompress(src,data.directory~=nil);if not s or #s<18 or (#s-4)%14~=0 or #s>7172 then M=nil;return true end
   page,hot=s,src
  end
  local a,b,c0,d=page:byte(1,4);local zref=(a+256*(b+256*(c0+256*(d>=128 and d-256 or d))))/64

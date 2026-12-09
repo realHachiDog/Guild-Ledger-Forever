@@ -1260,7 +1260,7 @@ local function liftsOf(st, map)
 		return L
 	end
 	L = { byCluster = {}, joined = liftJoined }
-	local list = type(PolestarNavChokepoints) == "table" and PolestarNavChokepoints[map]
+	local list = type(GLF_NavChokepoints) == "table" and GLF_NavChokepoints[map]
 	if type(list) == "table" then
 		local index = {}
 		local function landing(e)
@@ -2651,7 +2651,7 @@ end
 ---@return number
 function Path.LowerBound(map, from, to, style)
 	---@type SPFNavData?
-	local D = PolestarPathData and PolestarPathData[map]
+	local D = GLF_PathData and GLF_PathData[map]
 	-- Unloaded maps need no synchronous addon load just to publish an admissible preview.
 	if not D then
 		return 0
@@ -2870,7 +2870,7 @@ end
 ---@param profile? string
 ---@return string?, string?
 function Path.HubAt(map, x, y, profile)
-	local D = PolestarPathData and PolestarPathData[map]
+	local D = GLF_PathData and GLF_PathData[map]
 	profile = Costs.Profile(profile)
 	if not (D and D.hubs and profile and x and y) then
 		return nil
@@ -2966,7 +2966,7 @@ end
 ---@param map number
 ---@return number?
 function Path.AreaFormat(map)
-	local D = PolestarPathData and PolestarPathData[map]
+	local D = GLF_PathData and GLF_PathData[map]
 	return D and (D.area ~= nil or (D.packed ~= nil and D.packed.area ~= nil)) and 3 or nil
 end
 
@@ -2975,7 +2975,7 @@ end
 ---@param id number
 ---@return string?
 function Path.AreaName(map, id)
-	local D = PolestarPathData and PolestarPathData[map]
+	local D = GLF_PathData and GLF_PathData[map]
 	local name = D and D.areaNames and D.areaNames[id]
 	return name ~= "" and name or nil
 end
@@ -3582,7 +3582,7 @@ function Safe.many(job)
 			waterWalking = job.waterWalking, costOnly = true, check = job.check, policy = job.policy }
 		return Safe.find(child), child
 	end
-	local D = PolestarPathData and PolestarPathData[job.map]
+	local D = GLF_PathData and GLF_PathData[job.map]
 	local cheapest = D and Grid.Classed(D) and math.min(Costs.MIN, Costs.Min(job.style)) or 1
 	local function beyond(target)
 		if not bound or target.first then return false end

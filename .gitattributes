@@ -1,0 +1,6 @@
+# Preserve raw binary Zlib bytes inside GuildLedger_Nav map & region Lua files
+# so Git / GitHub / Windows checkouts never perform CRLF line-ending conversion on them.
+GuildLedger_Nav_EK/Nav0_*.lua binary
+GuildLedger_Nav_EK/Region*.lua binary
+GuildLedger_Nav_Kalimdor/Nav1_*.lua binary
+GuildLedger_Nav_Kalimdor/Region*.lua binary

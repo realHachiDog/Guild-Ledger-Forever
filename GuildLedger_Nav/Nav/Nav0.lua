@@ -47,11 +47,11 @@
 --   first against the previous cell's first, from 0) | their steps (2) | m | m link nodes (zigzag, against the
 --   previous link's, from 0) | m directions (1) | m layers (1); arc n | n from-node gaps (from 0, by from node) |
 --   n to-nodes (zigzag, against the from node) | n yards * 4.
-PolestarPathData = PolestarPathData or {}
+GLF_PathData = GLF_PathData or {}
 
 ---@type SPFNavData
 -- stylua: ignore
-PolestarPathData[0] = {
+GLF_PathData[0] = {
 	format = 5,
 	blocks = "zlib",
 	profiles = { "Alliance", "Horde" },
@@ -2588,7 +2588,7 @@ PolestarPathData[0] = {
 }
 
 -- Build 70532: dry subcell corridors. Keys index both directions by first whole-yard X.
-PolestarPathData[0].detailLanes = {
+GLF_PathData[0].detailLanes = {
   [-7611]={{-7610.417,-1122.917,250,-7593.75,-1110.417,250,-7598.25,-1111.25,250}},
   [-7607]={{-7606.25,-1122.917,259,-7577.083,-1122.917,263,-7600.25,-1123.75,259.625,-7594.75,-1123.75,263,-7588.25,-1123.25,263.25},{-7606.25,-1122.917,259,-7585.417,-1122.917,263,-7600.25,-1123.75,259.625,-7592.75,-1123.75,263.625}},
   [-7598]={{-7597.917,-1110.417,250,-7577.083,-1110.417,250,-7584.75,-1109.75,250.25}},
@@ -2607,8 +2607,8 @@ PolestarPathData[0].detailLanes = {
 
 -- Build 70532 private field-checked corridor additions.
 do
- local d=PolestarPathData[0].detailLanes or {}
- PolestarPathData[0].detailLanes=d
+ local d=GLF_PathData[0].detailLanes or {}
+ GLF_PathData[0].detailLanes=d
  local b
  b=d[-14448] or {}; d[-14448]=b
  b[#b+1]={-14447.917,493.75,29,-14443.75,493.75,29,-14446.25,492.25,28.75}
@@ -2706,4 +2706,4 @@ do
  b[#b+1]={997.917,710.417,61,997.917,697.917,61,997.75,698.25,61}
  b[#b+1]={997.917,672.917,85,989.583,668.75,86,993.75,669.25,85.125,990.25,668.75,85.125}
 end
-PolestarPathData[0].solidSamples = { [471] = {-4866.847,-1107.031,502.515,-4864.583,-1106.652,502.515,-4866.632,-1108.366,502.515,-4861.745934,-1139.989935,502.750054,-4868.890104,-1143.820089,506.549525,-4863.879720,-1135.746168,503.250200,-4861.273418,-1141.422549,503.223817,-4868.359568,-1147.723829,506.619640}, [472] = {-4825.530720,-1013.096860,503.236699,-4843.076958,-871.850614,502.55} }
+GLF_PathData[0].solidSamples = { [471] = {-4866.847,-1107.031,502.515,-4864.583,-1106.652,502.515,-4866.632,-1108.366,502.515,-4861.745934,-1139.989935,502.750054,-4868.890104,-1143.820089,506.549525,-4863.879720,-1135.746168,503.250200,-4861.273418,-1141.422549,503.223817,-4868.359568,-1147.723829,506.619640}, [472] = {-4825.530720,-1013.096860,503.236699,-4843.076958,-871.850614,502.55} }

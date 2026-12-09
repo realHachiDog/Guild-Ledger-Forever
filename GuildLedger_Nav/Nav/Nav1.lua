@@ -47,11 +47,11 @@
 --   first against the previous cell's first, from 0) | their steps (2) | m | m link nodes (zigzag, against the
 --   previous link's, from 0) | m directions (1) | m layers (1); arc n | n from-node gaps (from 0, by from node) |
 --   n to-nodes (zigzag, against the from node) | n yards * 4.
-PolestarPathData = PolestarPathData or {}
+GLF_PathData = GLF_PathData or {}
 
 ---@type SPFNavData
 -- stylua: ignore
-PolestarPathData[1] = {
+GLF_PathData[1] = {
 	format = 5,
 	blocks = "zlib",
 	profiles = { "Alliance", "Horde" },
@@ -1981,8 +1981,8 @@ PolestarPathData[1] = {
 
 -- Build 70532 private field-checked corridor additions.
 do
- local d=PolestarPathData[1].detailLanes or {}
- PolestarPathData[1].detailLanes=d
+ local d=GLF_PathData[1].detailLanes or {}
+ GLF_PathData[1].detailLanes=d
  local b
  b=d[-5465] or {}; d[-5465]=b
  b[#b+1]={-5464.583,-2456.25,90,-5452.083,-2414.583,90,-5462.25,-2453.75,90,-5455.25,-2425.75,89.75}

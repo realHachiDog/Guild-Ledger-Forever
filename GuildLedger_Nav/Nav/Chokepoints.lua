@@ -3,8 +3,8 @@
 -- Per continent: { wx, wy, z, r, kind, name, area?, zone, zoneArea?, sides?, liftEnd?, lift?, liftObject?, pair? } in UnitPosition's frame
 -- (area, zoneArea: AreaTable ids of name and zone, for their names in the client's language; liftObject: the lift's GameObject)
 -- (wx north, wy west), yards; kind lift | gate | bridge | tunnel | cave | building | pass; pair indexes this list.
-PolestarNavChokepoints = PolestarNavChokepoints or {}
-PolestarNavChokepoints[0] = {
+GLF_NavChokepoints = GLF_NavChokepoints or {}
+GLF_NavChokepoints[0] = {
 	{ wx = 1594.8, wy = 188.5, z = -41.4, r = 6, kind = "lift", name = "Ruins of Lordaeron", area = 153, zone = "Tirisfal Glades", zoneArea = 85, lift = "Undervator", liftObject = 20652, liftEnd = "bottom", ride = 7.6, pair = 2 },
 	{ wx = 1594.8, wy = 196.9, z = 55.2, r = 6, kind = "lift", name = "Ruins of Lordaeron", area = 153, zone = "Tirisfal Glades", zoneArea = 85, lift = "Undervator", liftObject = 20652, liftEnd = "top", ride = 7.6, pair = 1 },
 	{ wx = 1544.8, wy = 240.6, z = -41.4, r = 6, kind = "lift", name = "Ruins of Lordaeron", area = 153, zone = "Tirisfal Glades", zoneArea = 85, lift = "Undervator", liftObject = 20655, liftEnd = "bottom", ride = 7.6, pair = 4 },
@@ -358,7 +358,7 @@ PolestarNavChokepoints[0] = {
 	{ wx = -10424, wy = -3878.1, z = 23.5, r = 12, kind = "bridge", name = "Pool of Tears", area = 74, zone = "Swamp of Sorrows", zoneArea = 8, sides = { { wx = -10413.5, wy = -3880.2, area = "Pool of Tears" }, { wx = -10434.4, wy = -3882.3, area = "Pool of Tears" } } },
 	{ wx = -9232.3, wy = -5280.2, z = 13.5, r = 11, kind = "bridge", name = "Eastwind Shore", area = 16728, zone = "Riverglades", zoneArea = 16591, sides = { { wx = -9226, wy = -5271.9, area = "Eastwind Shore" }, { wx = -9240.6, wy = -5286.5, area = "The Forbidding Sea" } } },
 }
-PolestarNavChokepoints[1] = {
+GLF_NavChokepoints[1] = {
 	{ wx = -5401, wy = -2507.3, z = -40.6, r = 6, kind = "lift", name = "Freewind Post", area = 484, zone = "Thousand Needles", zoneArea = 400, lift = "Mesa Elevator", liftObject = 11898, liftEnd = "bottom", ride = 20.4, pair = 2 },
 	{ wx = -5401, wy = -2501, z = 88.9, r = 6, kind = "lift", name = "Freewind Post", area = 484, zone = "Thousand Needles", zoneArea = 400, lift = "Mesa Elevator", liftObject = 11898, liftEnd = "top", ride = 20.4, pair = 1 },
 	{ wx = -5378.1, wy = -2488.5, z = -40.6, r = 6, kind = "lift", name = "Freewind Post", area = 484, zone = "Thousand Needles", zoneArea = 400, lift = "Mesa Elevator", liftObject = 11899, liftEnd = "bottom", ride = 20.4, pair = 4 },
@@ -621,6 +621,6 @@ PolestarNavChokepoints[1] = {
 	{ wx = -4960.6, wy = -1885.0, z = 12.9, r = 8, kind = "bridge", name = "Darkcloud Pinnacle", area = 2097, zone = "Thousand Needles", zoneArea = 400, sides = { { wx = -4927.1, wy = -1879.2, z = 27.3, area = "Darkcloud Pinnacle" }, { wx = -4996.1, wy = -1891.4, z = 4.8, area = "Darkcloud Pinnacle" } } },
 	{ wx = -4843.9, wy = -1846.8, z = 62.6, r = 8, kind = "bridge", name = "Darkcloud Pinnacle", area = 2097, zone = "Thousand Needles", zoneArea = 400, sides = { { wx = -4809.8, wy = -1851.5, z = 76.8, area = "Darkcloud Pinnacle" }, { wx = -4880.0, wy = -1842.2, z = 55.9, area = "Darkcloud Pinnacle" } } },
 }
-PolestarNavChokepoints[2991] = {
+GLF_NavChokepoints[2991] = {
 	{ wx = 2867.7, wy = 767.7, z = 650.7, r = 12, kind = "bridge", name = "Shrine of Akir", area = 16629, zone = "Zephras Isle", zoneArea = 16593, sides = { { wx = 2876, wy = 759.4, area = "Zephras Isle" }, { wx = 2859.4, wy = 778.1, area = "Zephras Isle" } } },
 }

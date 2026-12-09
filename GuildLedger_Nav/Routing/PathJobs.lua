@@ -364,6 +364,7 @@ local function slices()
 		job.cpu = job.cpu + clock() - t0
 		Deadline(math.huge)
 		if not ok or coroutine.status(job.co) == "dead" then
+			local deadCo = job.co
 			-- A finished search's or batch's scratch is the next one's (a batch's costs and frontier are its own
 			-- tables, not the scratch's).
 			if job.scratch then
@@ -371,7 +372,8 @@ local function slices()
 			end
 			job.done, job.scratch, job.co = true, nil, nil
 			if not ok then
-				geterrorhandler()(points)
+				local trace = deadCo and debugstack and debugstack(deadCo)
+				geterrorhandler()(trace and (tostring(points) .. "\n" .. trace) or points)
 				points, cost = nil, "error"
 			end
 			-- A pause drops the queued answer; a batch's costs are already on the job, and this keeps why.
