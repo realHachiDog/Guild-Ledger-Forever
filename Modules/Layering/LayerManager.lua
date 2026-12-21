@@ -65,8 +65,12 @@ function LayerManager:CalculateLayerFromShard(shardID)
     return 1
 end
 
+local function IsSecretValue(v)
+    return v ~= nil and ((issecretvalue and issecretvalue(v)) or (canaccessvalue and not canaccessvalue(v))) and true or false
+end
+
 local function ExtractShardFromGUID(guid)
-    if not guid or type(guid) ~= "string" then return nil end
+    if not guid or IsSecretValue(guid) or type(guid) ~= "string" then return nil end
     if not (guid:find("^Creature%-") or guid:find("^Vehicle%-")) then return nil end
     local unitType, zero, serverID, instanceID, zoneUID, npcID = strsplit("-", guid)
     local zid = tonumber(zoneUID)
@@ -122,9 +126,12 @@ function LayerManager:DetectCurrentLayer()
     local unitsToCheck = { "target", "mouseover", "npc", "focus" }
     for _, u in ipairs(unitsToCheck) do
         if UnitExists(u) then
-            local lyr = self:ProcessUnitGUID(UnitGUID(u))
-            if lyr and lyr > 0 then
-                return lyr
+            local guid = UnitGUID(u)
+            if guid and not IsSecretValue(guid) then
+                local lyr = self:ProcessUnitGUID(guid)
+                if lyr and lyr > 0 then
+                    return lyr
+                end
             end
         end
     end
