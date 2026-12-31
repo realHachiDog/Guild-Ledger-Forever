@@ -183,11 +183,14 @@ function WorkOrderView:Create(parent)
     return f
 end
 
-function WorkOrderView:PrefillOrder(itemName, professionName, haveMats, isDirect, targetCrafter)
+function WorkOrderView:PrefillOrder(itemName, professionName, haveMats, isDirect, targetCrafter, note)
     if self.itemBox then self.itemBox:SetText(itemName or "") end
     if self.profBox then self.profBox:SetText(professionName or "") end
     if self.matsPill and haveMats ~= nil then
         self.matsPill:SetChecked(haveMats)
+    end
+    if self.noteBox and note ~= nil then
+        self.noteBox:SetText(note)
     end
     if isDirect and targetCrafter and targetCrafter ~= "" then
         if self.directPill then self.directPill:SetChecked(true) end

@@ -431,6 +431,21 @@ local function MatchTransportForTooltip(kindHint, line2, cursorMapID)
     return nil, nil
 end
 
+local issecretvalueFn  = rawget(_G, "issecretvalue")
+local canaccessvalueFn = rawget(_G, "canaccessvalue")
+local function IsSecret(v)
+    if v == nil then return false end
+    if type(issecretvalueFn) == "function" then
+        local ok, res = pcall(issecretvalueFn, v)
+        if ok and res then return true end
+    end
+    if type(canaccessvalueFn) == "function" then
+        local ok, res = pcall(canaccessvalueFn, v)
+        if ok and res == false then return true end
+    end
+    return false
+end
+
 local function HookOpenMapTransitTooltip(api)
     if tooltipHooked or not GameTooltip or not GameTooltip.HookScript then return end
     tooltipHooked = true
@@ -447,7 +462,7 @@ local function HookOpenMapTransitTooltip(api)
         local line2FS = _G["GameTooltipTextLeft2"]
         local line1 = line1FS and line1FS:GetText()
         local line2 = line2FS and line2FS:GetText()
-        if not line1 or not line2 then return end
+        if IsSecret(line1) or IsSecret(line2) or type(line1) ~= "string" or type(line2) ~= "string" then return end
 
         local low1 = string.lower(line1)
         local kindHint = nil
@@ -466,7 +481,7 @@ local function HookOpenMapTransitTooltip(api)
         for i = 1, numLines do
             local fs = _G["GameTooltipTextLeft" .. i]
             local txt = fs and fs:GetText()
-            if txt and string.find(txt, "Guild Ledger", 1, true) then
+            if (not IsSecret(txt)) and type(txt) == "string" and string.find(txt, "Guild Ledger", 1, true) then
                 return
             end
         end

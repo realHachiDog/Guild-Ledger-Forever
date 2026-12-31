@@ -8,7 +8,7 @@
 local _, GLF = ...
 
 local API = {
-    API_VERSION = 1,
+    API_VERSION = 2,
 }
 
 local ALLOWED_PUBLIC_EVENTS = {
@@ -249,6 +249,93 @@ function API:RegisterCallback(eventName, callback)
     return true
 end
 
--- Expose read-only facade globally
+-- ============================================================================
+-- 7. Crafting Directory & Work Order UI Bridge (Read + Safe Prefill Only)
+-- ============================================================================
+function API:FindGuildCrafters(itemName, professionName)
+    local out = {}
+    if not IsInGuild() then return out end
+    local scanner = GLF.Modules and GLF.Modules.RecipeScanner
+    if not (scanner and scanner.SearchGuildProfessions) then return out end
+
+    local myName = (GLF.GetPlayerShortName and GLF:GetPlayerShortName()) or ""
+    local seen = {}
+    local itemQ = (type(itemName) == "string") and string.lower(strtrim(itemName)) or ""
+    local profF = (type(professionName) == "string" and professionName ~= "") and professionName or "ALL"
+
+    local function pushMatches(results, requireRecipeMatch)
+        if type(results) ~= "table" then return end
+        for i = 1, #results do
+            local entry = results[i]
+            local pName = entry and entry.player
+            if pName and pName ~= "" and not seen[pName] and not (GLF.IsSamePlayer and GLF:IsSamePlayer(pName, myName)) then
+                local knows = false
+                if requireRecipeMatch and itemQ ~= "" and type(entry.professions) == "table" then
+                    for j = 1, #entry.professions do
+                        local mp = entry.professions[j]
+                        if mp and type(mp.matchedRecipes) == "table" then
+                            for k = 1, #mp.matchedRecipes do
+                                local rn = mp.matchedRecipes[k]
+                                if type(rn) == "string" and string.find(string.lower(rn), itemQ, 1, true) then
+                                    knows = true
+                                    break
+                                end
+                            end
+                        end
+                        if knows then break end
+                    end
+                end
+                if (not requireRecipeMatch) or knows then
+                    seen[pName] = true
+                    out[#out + 1] = {
+                        player      = pName,
+                        class       = entry.class or "WARRIOR",
+                        online      = entry.online == true,
+                        rank        = tonumber(entry.maxRank) or 0,
+                        knowsRecipe = knows,
+                    }
+                end
+            end
+        end
+    end
+
+    if itemQ ~= "" then
+        local okR, byRecipe = pcall(scanner.SearchGuildProfessions, scanner, itemName, profF, false, true, false)
+        if okR then pushMatches(byRecipe, true) end
+    end
+
+    if profF ~= "ALL" and #out < 10 then
+        local okP, byProf = pcall(scanner.SearchGuildProfessions, scanner, "", profF, false, true, false)
+        if okP then pushMatches(byProf, false) end
+    end
+
+    table.sort(out, function(a, b)
+        if a.knowsRecipe ~= b.knowsRecipe then return a.knowsRecipe end
+        if a.online ~= b.online then return a.online end
+        if a.rank ~= b.rank then return a.rank > b.rank end
+        return a.player < b.player
+    end)
+
+    while #out > 10 do
+        out[#out] = nil
+    end
+    return out
+end
+
+function API:OpenWorkOrder(opts)
+    if not IsInGuild() or type(opts) ~= "table" then return false end
+    if type(opts.itemName) ~= "string" or opts.itemName == "" then return false end
+    if not (GLF.UI and GLF.UI.OpenView) then return false end
+
+    GLF.UI:OpenView("WORKORDERS")
+    local view = GLF.Views and GLF.Views["WORKORDERS"]
+    if view and view.PrefillOrder then
+        view:PrefillOrder(opts.itemName, opts.profession, opts.haveMats, opts.isDirect, opts.targetCrafter, opts.note)
+        return true
+    end
+    return false
+end
+
+-- Expose public facade globally
 _G.GuildLedgerAPI = API
 GLF.PublicAPI = API

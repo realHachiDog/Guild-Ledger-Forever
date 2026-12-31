@@ -30,6 +30,7 @@ function GLF.UI:CreateMainFrame()
     f:SetSize(savedW, savedH)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
     f:SetMovable(true)
     f:SetResizable(true)
     if f.SetResizeBounds then
